@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.9.0.79
+
+### Changed
+- **Built on TeensyROM Beta 0.9.0.2.** The firmware is now upstream's `Beta_v0.9.0.2` (main at `3929f2dd`, the tag plus one docs
+  commit) with TDrive on top, so the version reads `0.9.0.2.79`. Inherited from upstream, not TDrive changes and none run with TDrive
+  on hardware: the bus waits convert nanoseconds to cycles once before they spin (#125) with retuned `nS_RWnReady`, `nS_VICStart` and
+  the derived-signal read; Shift+S plays a `.sid` in the SIDHost extension (#123); the build info shows whether the RTC battery held.
+  The bus timing changes touch the same path as the drive's IO1/IO2 answers (see the bus timing margin in `CLAUDE.md`), so a
+  `BUSTEST` run belongs on the first hardware check. `docs/DESIGN.md` section 67.
+
+### Build
+- The fork's `shared-disk-*` chain and `tdrive-base` are rebased onto upstream main without conflicts (each commit unchanged, `d64/`
+  still byte-identical to the tree's `DiskImage`); `firmware/UPSTREAM` names the new `tdrive-base`. The patch changed only in hunk
+  offsets, the version stamp and the rebuilt menu header. Patch applies to a pristine `tdrive-base`; the tree's `npm test` (515) and
+  `tests/fw_host` pass; `tr`, `tr-plus` and `tr-plus-dma` build; **not on hardware**.
+
 ## v0.9.0.78
 
 ### Fixed

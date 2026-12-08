@@ -1506,3 +1506,24 @@ as 0.9.0.76, then renumbered 0.9.0.77 when `main` used 0.9.0.76 for the DMA stor
 used 0.9.0.77 for the move to upstream's `CloseDMA()` (62). Checked again after the 0.9.0.77 renumbering: the patch from a pristine `tdrive-base` tree applies, the tree's `npm test` passes (500, the 27
 TDrive tests included), `tdconfig.prg.h` holds the 6281-byte PRG built here, the TR+ firmware builds (`TeensyROM+_0.9.0.1.77_full.hex`),
 and `make test` passes.
+
+## 67. Rebase on TeensyROM Beta 0.9.0.2 (0.9.0.79; host tests; not on hardware)
+
+Upstream tagged `Beta_v0.9.0.2` (`28f5b687`); its main is one docs commit later (`3929f2dd`). The fork's `main` was fast-forwarded to
+it (it was at `eed8bcec`, an ancestor), and the seven-commit chain on top of it rebuilt: `shared-disk-engine`, `-blockdev`, `-geos`,
+`-menu` (two commits), `-image` and `tdrive-base` (the `.dnp` reading) are the same commits rebased, with no conflict (`git range-diff`
+shows every commit unchanged), and each `shared-disk-*` branch points at its commit inside the new `tdrive-base` (`0056cc68`).
+`Source/Teensy/DiskImage` still matches `d64/` byte for byte.
+
+The regenerated patch differs from 0.9.0.78's only in hunk offsets, the `TRVersion` line (`0.9.0.2.79`) and the rebuilt
+`TeensyROMC64.h`; none of `make_tr_patch.sh`'s anchors moved. Inherited, not TDrive changes: #125 (each bus wait converts its
+nanoseconds to cycles once before it spins; `nS_RWnReady` 135, `nS_VICStart` and the derived-signal read retuned per machine), #123
+(Shift+S hands a `.sid` to the SIDHost extension), the RTC battery line in the build info, and debug-build bus counters. The timing
+changes are on the path of the drive's IO1/IO2 answers (bus timing margin, `CLAUDE.md`): `BUSTEST` (TDSUITE `11`) is the first
+hardware check for this build.
+
+`KernalCheck` disassembly checked (the only `push` follows the `$E000` and HIRAM tests). Fit (TR+ main image, the tree's own build with
+the patch, DMA LOAD on): RAM1 free for locals 54556, padding 23896; RAM2 free for malloc 506688. Tested: the patch from and onto a
+pristine `tdrive-base`, the tree's `npm test` (515 pass), `tests/fw_host` (as a non-root user), and `tools/build_firmware.sh` for `tr`,
+`tr-plus` and `tr-plus-dma` (`TeensyROM_0.9.0.2.79_full.hex`, `TeensyROM+_0.9.0.2.79_full.hex`, `TeensyROM+_0.9.0.2.79-DMA_full.hex`).
+Not on hardware.
