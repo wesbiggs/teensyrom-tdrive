@@ -37,12 +37,18 @@ static int banner(int unit) { return KernalBin[kBannerTag + 8 + unit]; }
 static uint8_t g_c64_kernal[8192];                    // what a DMA read of $E000-$FFFF returns
 static uint8_t g_c64_ram[65536];                      // where DMA writes go (the DMA LOAD, VIO_FLOAD_DMA) and reads below $E000 come from
 static int g_dma_reads = 0, g_dma_writes = 0, g_dma_ram_reads = 0; static bool g_dma_fail = false, g_dma_wfail = false, g_dma_rfail = false;
+// A cycle while /DMA holds the CPU: the floating bus reads as a CPU read of $FFFF, and isrPHI2 offers it to fBusSnoop first.
+// KernalCheck must never see one (on a C64 its Skoe sense would drive $BFFF: docs/DESIGN.md 68); the stub counts those it does.
+static int g_kc_held = 0;
+static void StubHeldCycle() { if (fBusSnoop) fBusSnoop(0xFFFF, true); }
 bool PerformDMA(DMA_Trans_RnW RnW, uint16_t StartAddr, uint8_t *Buffer, uint32_t Length, DMA_Addr_Mode FixC64Addr)
 {
+    DMA_State.v = DMA_S_StartAsynch; StubHeldCycle();   // the CPU still runs while the start waits for a read: the check serves it
+    DMA_State.v = DMA_S_TransferReady; StubHeldCycle();   // asserted, before the main loop starts the transfer
     if (RnW == DMA_WRITE) {
         if (g_dma_wfail || FixC64Addr != DMA_ADDR_INCREMENT || StartAddr + Length > 0x10000) return false;
         memcpy(g_c64_ram + StartAddr, Buffer, Length); g_dma_writes++;
-        DMA_State.v = DMA_S_TransferComplete;   // as FinishDMA leaves it
+        DMA_State.v = DMA_S_TransferComplete; StubHeldCycle();   // as FinishDMA leaves it, until CloseDMA
         return true;
     }
     if (StartAddr < 0xE000) {                         // DMA SAVE / VERIFY (VIO_FSAVE_DMA, VIO_FVERIFY_OPEN): never the KERNAL's range
@@ -96,7 +102,7 @@ static struct { bool rnw; uint16_t a; uint8_t *b; uint32_t n; } g_held;
 static int g_holds = 0, g_held_writes = 0;
 void SetUpDMA(DMA_Trans_RnW RnW, uint16_t StartAddr, uint8_t *Buffer, uint32_t Length, DMA_Addr_Mode)
 { g_held.rnw = RnW == DMA_READ; g_held.a = StartAddr; g_held.b = Buffer; g_held.n = Length; }
-bool HoldC64() { g_holds++; DMA_State.v = DMA_S_TransferReady; return true; }
+bool HoldC64() { g_holds++; DMA_State.v = DMA_S_TransferReady; StubHeldCycle(); return true; }
 void DmaStubRun()
 {
     for (uint32_t i = 0; i < g_held.n; i++) {
@@ -104,7 +110,7 @@ void DmaStubRun()
         if (g_held.rnw) g_held.b[i] = g_c64_ram[a];
         else { g_c64_ram[a] = (a >= 0xD020 && a <= 0xD02E) ? (uint8_t)(g_held.b[i] | 0xF0) : g_held.b[i]; g_held_writes++; }
     }
-    DMA_State.v = DMA_S_TransferComplete;
+    DMA_State.v = DMA_S_TransferComplete; StubHeldCycle();
 }
 
 #include "glue.c"          // = firmware/IOH_TDrive.c (../tdrive/*.c and ../../../DiskImage laid out by run.py)
@@ -137,7 +143,12 @@ void IO2Hndlr_REU(uint8_t a, bool R_Wn)
         else fBusSnoop = &REU_FF00_W_Check;                           // wait for a write to $FF00
     }
 }
-bool KernalCheck(uint16_t a, bool r) { g_kc++; return g_kc_takes_kernal && r && a >= 0xE000; }   // takes $E000-$FFFF reads when asked
+bool KernalCheck(uint16_t a, bool r)
+{
+    g_kc++;
+    const int st = DMA_State;
+    if ((st >= DMA_S_ActiveReady && st <= DMA_S_TransferComplete) || st == DMA_S_StartDisable) g_kc_held++;
+    return g_kc_takes_kernal && r && a >= 0xE000; }   // takes $E000-$FFFF reads when asked
 bool (*KernalCheckArm())(uint16_t, bool) { HIRAM_State = HIRAM_State_Unknown; return &KernalCheck; }   // a C64
 #include "IO_Handlers/tdreu.c"      // = firmware/IOH_TDriveREU.c
 #include "IO_Handlers/swiftreu.c"   // = firmware/IOH_TDriveSwiftREU.c
@@ -588,6 +599,15 @@ int main(int argc, char **argv)
                   rc == 0 && e == 0x0801 + 5000 && g_close_fail == 0 && memcmp(g_c64_ram + 0x0801, big.data(), big.size()) == 0);
             check("... and KernalCheck is hooked again afterwards", fBusSnoop == &KernalCheck);
             check("... the stub's CloseDMA before #106 fails there (the test can see the bug)", !CloseDMA_pre106() && g_close_fail == 1);
+            g_blank_bus = false; g_kc_held = 0; g_kc = 0;
+            memset(g_c64_ram, 0x55, sizeof g_c64_ram);
+            e = dma_load(8, "DMAFILE", -1, &rc);
+            check("DMA LOAD: KernalCheck sees none of the held cycles (no Skoe sense on the floating bus, DESIGN 68)",
+                  rc == 0 && e == 0x0801 + 5000 && g_kc_held == 0 && g_kc > 0 && fBusSnoop == &KernalCheck);
+            check("... nothing written past the file (the guard byte stays $55)", g_c64_ram[0x0801 + 5000] == 0x55 && g_c64_ram[0xBFFF] == 0x55);
+            g_kc_held = 0;
+            PerformDMA(DMA_WRITE, 0x4000, (uint8_t *)big.data(), 16, DMA_ADDR_INCREMENT); CloseDMA();
+            check("... a DMA without the glue's snoop does hand them to KernalCheck (the test can see the bug)", g_kc_held > 0);
             g_kc_takes_kernal = false; g_blank_bus = false; fBusSnoop = was;
         }
         g_dma_wfail = true;
@@ -1376,10 +1396,17 @@ int main(int argc, char **argv)
             auto run = [&](int ms) { for (int t = 0; t < ms; t += 5) { g_ms += 5; if (agent) PollingHndlr_TDriveAgent(); else PollingHndlr_TDrive();
                                      if (seen.empty() || seen.back() != g_c64_ram[0xD020]) seen.push_back(g_c64_ram[0xD020]); } };
             g_holds = 0; g_held_writes = 0;
+            bool (*was)(uint16_t, bool) = fBusSnoop;
+            if (!agent) { fBusSnoop = &KernalCheck; g_kc_held = 0; }        // the KERNAL handlers run with KernalCheck hooked
             TD_Flash(5, 2, 250, 750);
             run(2500);
             snprintf(what, sizeof what, "%s flash: blue border -> green, back, green, back (two flashes), one hold per change", who); check(what,
                   seen == std::vector<uint8_t>({0xF6, 0xF5, 0xF6, 0xF5, 0xF6}) && g_held_writes == 4 && g_holds == 5);
+            if (!agent) {
+                check("KERNAL handler flash: KernalCheck sees none of the held cycles, and is hooked again after (DESIGN 68)",
+                      g_kc_held == 0 && fBusSnoop == &KernalCheck);
+                fBusSnoop = was;
+            }
             g_c64_ram[0xD031] = 0x00;                               // I/O banked out: RAM (or the character ROM) at $D000
             g_held_writes = 0; seen.clear();
             TD_Flash(2, 1, 250, 750);
