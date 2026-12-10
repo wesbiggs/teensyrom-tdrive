@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.9.0.80
+
+### Fixed
+- **DMA LOAD no longer corrupts memory on a C64.** With a `-DMA` build on a real C64, a LOAD into the RAM under the ROMs changed a byte
+  it never loaded: `LOADTEST` failed every run with `BFF0-BFFF GUARD 1 BAD AT $BFFF` (`$D5` for `$55`), and *Quest for the King* failed
+  at random. While the CPU is held for a DMA the KERNAL check still ran on the idle bus and, on a C64, its HIRAM sense drove the RAM
+  address `$BFFF`. The drive now keeps the check off every cycle the CPU is held, for DMA LOAD, SAVE and VERIFY and for the Alt-button
+  border flash. Every DMA build had it (0.9.0.52 on; reported on 0.9.0.73-DMA and 0.9.0.79-DMA); earlier hardware runs were all on a
+  C128, which senses HIRAM another way. Host tests; **works on a real C64 (owner, 2026-12-10)**. `docs/DESIGN.md` section 68.
+
 ## v0.9.0.79
 
 ### Changed

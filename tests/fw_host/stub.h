@@ -14,6 +14,7 @@
 
 #define FLASHMEM
 #define FASTRUN
+#define MASKEDRUN
 #define DMAMEM
 #define PROGMEM
 #define FILE_READ  0
@@ -189,7 +190,11 @@ enum DMA_Addr_Mode { DMA_ADDR_FIXED = true, DMA_ADDR_INCREMENT = false };
 bool PerformDMA(DMA_Trans_RnW RnW, uint16_t StartAddr, uint8_t *Buffer, uint32_t Length, DMA_Addr_Mode FixC64Addr);
 bool CloseDMA();
 // a held transfer (HoldC64, SetUpDMA, DMA_State = DMA_S_TransferExecuting): main.cpp runs it when the state is set, as isrPHI2 would
-enum { DMA_S_DisableReady = 0, DMA_S_TransferReady, DMA_S_TransferExecuting, DMA_S_TransferComplete, DMA_S_StartDisable };
+// the order of upstream's enum DMA_States (Common_Defs.h): the glue's held-cycle test counts on ActiveReady..TransferComplete in a row
+enum { DMA_S_DisableReady = 0, DMA_S_ActiveReady, DMA_S_TransferReady, DMA_S_TransferExecuting, DMA_S_TransferComplete,
+       DMA_S_BeginStartStates, DMA_S_StartDisable, DMA_S_StartAsynch };
+inline void __disable_irq() {}
+inline void __enable_irq() {}
 void SetUpDMA(DMA_Trans_RnW RnW, uint16_t StartAddr, uint8_t *Buffer, uint32_t Length, DMA_Addr_Mode FixC64Addr);
 bool HoldC64();
 void DmaStubRun();

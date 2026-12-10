@@ -738,6 +738,38 @@ void TD_BannerRegs(bool on, bool settled);
 // DMA releases go through upstream's CloseDMA() (TeensyROM #106): while the release is pending it holds the bus snoop off, so with
 // the screen blanked and the sprites off KernalCheck no longer takes every cycle and keeps the release from coming (docs/DESIGN.md 62;
 // 0.9.0.73-0.9.0.76 did the same here, in their own TD_CloseDMA()).
+//
+// That covers only the release cycle. In every other cycle the CPU is held (/DMA asserted before, between and after the transfers)
+// the floating bus still reads as a CPU read of $E000-$FFFF, and on a C64 KernalCheck may run the Skoe HIRAM sense on it: it drives
+// the address with A14 low ($FFFF -> $BFFF) and asserts /EXROM+/GAME while nobody owns R/W or the data bus, and the RAM under BASIC
+// took a stray write (LOADTEST: $BFFF read $D5 for $55 every run; q4k's loads under ROM corrupted; owner, 2026-12-09, C64, 0.9.0.73-DMA
+// and 0.9.0.79-DMA. The C128 senses by DMA and never drives A14, so every earlier DMA run passed). tdDmaSnoop declines every held
+// cycle (ActiveReady..TransferComplete, StartDisable) and hands the CPU's own cycles to the hooked check, so the start handshake's
+// KERNAL reads and the first fetch after the release are served as before. docs/DESIGN.md 68.
+static bool (*tdDmaHeldSnoop)(uint16_t, bool) = NULL;
+FASTRUN static bool tdDmaSnoop(uint16_t Address, bool R_Wn)
+{
+   const uint8_t s = DMA_State;
+   if ((uint8_t)(s - DMA_S_ActiveReady) <= (uint8_t)(DMA_S_TransferComplete - DMA_S_ActiveReady) || s == DMA_S_StartDisable) return false;
+   return tdDmaHeldSnoop(Address, R_Wn);
+}
+// MASKEDRUN: the swap masks interrupts, so it runs from RAM1 (a flash miss inside the mask would hold isrPHI2 off past a cycle).
+// Before the DMA starts (DMA_State DisableReady); true = hooked, pass it to TD_DmaSnoopOff after the release.
+MASKEDRUN static bool TD_DmaSnoopOn()
+{
+   __disable_irq();
+   bool (*held)(uint16_t, bool) = fBusSnoop;
+   const bool on = held != NULL && held != &tdDmaSnoop;
+   if (on) { tdDmaHeldSnoop = held; fBusSnoop = &tdDmaSnoop; }
+   __enable_irq();
+   return on;
+}
+MASKEDRUN static void TD_DmaSnoopOff(bool on)
+{
+   __disable_irq();
+   if (on && fBusSnoop == &tdDmaSnoop) fBusSnoop = tdDmaHeldSnoop;   // a snoop that changed fBusSnoop meanwhile keeps its change
+   __enable_irq();
+}
 
 #ifdef Fab04_TDriveDMALoad
 // Every DMA of the drive: how many, how they failed and the longest, in the remote get's "dbg" JSON ("dma"; docs/DESIGN.md 62).
@@ -747,9 +779,11 @@ FLASHMEM static int TD_DmaDo(DMA_Trans_RnW rnw, uint16_t addr, uint8_t *buf, uin
 {
    uint32_t t0 = micros();
    tdDmaDbg.n++;
+   const bool hooked = TD_DmaSnoopOn();
    bool ok = PerformDMA(rnw, addr, buf, len, DMA_ADDR_INCREMENT);
    if (!ok) tdDmaDbg.startFail++;
    else if (!CloseDMA()) { tdDmaDbg.closeFail++; ok = false; }
+   TD_DmaSnoopOff(hooked);
    uint32_t us = micros() - t0;
    if (us > tdDmaDbg.maxUs) tdDmaDbg.maxUs = us;
    if (!ok) { tdDmaDbg.lastFailMs = millis(); tdDmaDbg.lastFailAddr = addr; }
@@ -1605,6 +1639,7 @@ FLASHMEM static bool TD_BorderDMA(uint8_t reg)
    uint8_t vic[0x20];
    const uint32_t t0 = micros();
    tdBorderDbg.req++;
+   const bool hooked = TD_DmaSnoopOn();   // the held cycles kept from KernalCheck, as for the drive's DMAs (above)
    bool ok = HoldC64();
    if (!ok) tdBorderDbg.holdFail++;
    else
@@ -1625,6 +1660,7 @@ FLASHMEM static bool TD_BorderDMA(uint8_t reg)
       else { tdBorderDbg.written++; TD_Trace(TDT_Write, color, false); }
    }
    if (!CloseDMA()) tdBorderDbg.closeFail++;
+   TD_DmaSnoopOff(hooked);
    const uint32_t us = micros() - t0;
    if (us > tdBorderDbg.maxUs) tdBorderDbg.maxUs = us;
    TD_Crumb(5, tdBorderDbg.req << 16 | (tdBorderDbg.written & 0xFFFF));

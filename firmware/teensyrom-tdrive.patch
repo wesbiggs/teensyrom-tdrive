@@ -2942,7 +2942,7 @@ index 5c20eda..d1928c4 100644
       rtFilePrg  , IOH_TR_BASIC     , (char*)"BASIC with TeensyROM Commands"    , (uint8_t*)TRCBC_prg                  , sizeof(TRCBC_prg) ,
       rtFileCrt  , IOH_None         , (char*)"Super Expander 64"                , (uint8_t*)super_expander_64_crt      , sizeof(super_expander_64_crt) ,
 diff --git a/Source/Teensy/MinimalBoot/Common/Common_Defs.h b/Source/Teensy/MinimalBoot/Common/Common_Defs.h
-index 967599c..13e37df 100644
+index 967599c..9999bac 100644
 --- a/Source/Teensy/MinimalBoot/Common/Common_Defs.h
 +++ b/Source/Teensy/MinimalBoot/Common/Common_Defs.h
 @@ -14,9 +14,13 @@
@@ -2964,7 +2964,7 @@ index 967599c..13e37df 100644
  
  
 -#define TRVersion              "0.9.0.2"    //*VERSION*
-+#define TRVersion              "0.9.0.2.79"    //*VERSION*  (stock 0.9.0.2 + TDrive rev 79)
++#define TRVersion              "0.9.0.2.80"    //*VERSION*  (stock 0.9.0.2 + TDrive rev 80)
  // Special builds: tools/build-firmware.mjs --tag <name> defines TRVersionSuffix as "-<name>",
  // and a build with uncommitted edits to the image sources adds "*". Arduino IDE builds have
  // none. Leave TRVersion to releases: it names the hex and the browser's User-Agent.
@@ -3107,10 +3107,10 @@ index 5ba190e..4f0a9b6 100644
              TxMsgOffset = 0;
 diff --git a/Source/Teensy/MinimalBoot/Common/IO_Handlers/IOH_TDrive.c b/Source/Teensy/MinimalBoot/Common/IO_Handlers/IOH_TDrive.c
 new file mode 100644
-index 0000000..d542938
+index 0000000..b366148
 --- /dev/null
 +++ b/Source/Teensy/MinimalBoot/Common/IO_Handlers/IOH_TDrive.c
-@@ -0,0 +1,1875 @@
+@@ -0,0 +1,1911 @@
 +// The TDrive Special IOs: the virtual IEC drive and its SD / USB glue. On the TeensyROM+ (Fab04_TDrive) "TDrive KERNAL" and its
 +// combined handlers serve a replacement KERNAL; on both boards (TDrive_Agent) IOH_TDriveAgent.c reaches the same drive through the
 +// KERNAL's RAM vectors and a 6502 agent (docs/DESIGN.md 53). The KERNAL-only parts are under Fab04_TDrive.
@@ -3851,6 +3851,38 @@ index 0000000..d542938
 +// DMA releases go through upstream's CloseDMA() (TeensyROM #106): while the release is pending it holds the bus snoop off, so with
 +// the screen blanked and the sprites off KernalCheck no longer takes every cycle and keeps the release from coming (docs/DESIGN.md 62;
 +// 0.9.0.73-0.9.0.76 did the same here, in their own TD_CloseDMA()).
++//
++// That covers only the release cycle. In every other cycle the CPU is held (/DMA asserted before, between and after the transfers)
++// the floating bus still reads as a CPU read of $E000-$FFFF, and on a C64 KernalCheck may run the Skoe HIRAM sense on it: it drives
++// the address with A14 low ($FFFF -> $BFFF) and asserts /EXROM+/GAME while nobody owns R/W or the data bus, and the RAM under BASIC
++// took a stray write (LOADTEST: $BFFF read $D5 for $55 every run; q4k's loads under ROM corrupted; owner, 2026-12-09, C64, 0.9.0.73-DMA
++// and 0.9.0.79-DMA. The C128 senses by DMA and never drives A14, so every earlier DMA run passed). tdDmaSnoop declines every held
++// cycle (ActiveReady..TransferComplete, StartDisable) and hands the CPU's own cycles to the hooked check, so the start handshake's
++// KERNAL reads and the first fetch after the release are served as before. docs/DESIGN.md 68.
++static bool (*tdDmaHeldSnoop)(uint16_t, bool) = NULL;
++FASTRUN static bool tdDmaSnoop(uint16_t Address, bool R_Wn)
++{
++   const uint8_t s = DMA_State;
++   if ((uint8_t)(s - DMA_S_ActiveReady) <= (uint8_t)(DMA_S_TransferComplete - DMA_S_ActiveReady) || s == DMA_S_StartDisable) return false;
++   return tdDmaHeldSnoop(Address, R_Wn);
++}
++// MASKEDRUN: the swap masks interrupts, so it runs from RAM1 (a flash miss inside the mask would hold isrPHI2 off past a cycle).
++// Before the DMA starts (DMA_State DisableReady); true = hooked, pass it to TD_DmaSnoopOff after the release.
++MASKEDRUN static bool TD_DmaSnoopOn()
++{
++   __disable_irq();
++   bool (*held)(uint16_t, bool) = fBusSnoop;
++   const bool on = held != NULL && held != &tdDmaSnoop;
++   if (on) { tdDmaHeldSnoop = held; fBusSnoop = &tdDmaSnoop; }
++   __enable_irq();
++   return on;
++}
++MASKEDRUN static void TD_DmaSnoopOff(bool on)
++{
++   __disable_irq();
++   if (on && fBusSnoop == &tdDmaSnoop) fBusSnoop = tdDmaHeldSnoop;   // a snoop that changed fBusSnoop meanwhile keeps its change
++   __enable_irq();
++}
 +
 +#ifdef Fab04_TDriveDMALoad
 +// Every DMA of the drive: how many, how they failed and the longest, in the remote get's "dbg" JSON ("dma"; docs/DESIGN.md 62).
@@ -3860,9 +3892,11 @@ index 0000000..d542938
 +{
 +   uint32_t t0 = micros();
 +   tdDmaDbg.n++;
++   const bool hooked = TD_DmaSnoopOn();
 +   bool ok = PerformDMA(rnw, addr, buf, len, DMA_ADDR_INCREMENT);
 +   if (!ok) tdDmaDbg.startFail++;
 +   else if (!CloseDMA()) { tdDmaDbg.closeFail++; ok = false; }
++   TD_DmaSnoopOff(hooked);
 +   uint32_t us = micros() - t0;
 +   if (us > tdDmaDbg.maxUs) tdDmaDbg.maxUs = us;
 +   if (!ok) { tdDmaDbg.lastFailMs = millis(); tdDmaDbg.lastFailAddr = addr; }
@@ -4718,6 +4752,7 @@ index 0000000..d542938
 +   uint8_t vic[0x20];
 +   const uint32_t t0 = micros();
 +   tdBorderDbg.req++;
++   const bool hooked = TD_DmaSnoopOn();   // the held cycles kept from KernalCheck, as for the drive's DMAs (above)
 +   bool ok = HoldC64();
 +   if (!ok) tdBorderDbg.holdFail++;
 +   else
@@ -4738,6 +4773,7 @@ index 0000000..d542938
 +      else { tdBorderDbg.written++; TD_Trace(TDT_Write, color, false); }
 +   }
 +   if (!CloseDMA()) tdBorderDbg.closeFail++;
++   TD_DmaSnoopOff(hooked);
 +   const uint32_t us = micros() - t0;
 +   if (us > tdBorderDbg.maxUs) tdBorderDbg.maxUs = us;
 +   TD_Crumb(5, tdBorderDbg.req << 16 | (tdBorderDbg.written & 0xFFFF));

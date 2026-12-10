@@ -1527,3 +1527,32 @@ the patch, DMA LOAD on): RAM1 free for locals 54556, padding 23896; RAM2 free fo
 pristine `tdrive-base`, the tree's `npm test` (515 pass), `tests/fw_host` (as a non-root user), and `tools/build_firmware.sh` for `tr`,
 `tr-plus` and `tr-plus-dma` (`TeensyROM_0.9.0.2.79_full.hex`, `TeensyROM+_0.9.0.2.79_full.hex`, `TeensyROM+_0.9.0.2.79-DMA_full.hex`).
 Not on hardware.
+
+## 68. DMA on a C64: the KERNAL check kept off every held cycle (0.9.0.80; host tests; works on a C64)
+
+**Symptom** (owner, 2026-12-09, a real C64, 0.9.0.79-DMA and the release 0.9.0.73-DMA alike): TDSUITE's `LOADTEST` (`12`) fails its first
+load every run with `BFF0-BFFF GUARD 1 BAD AT $BFFF`, `GOT $D5 WANT $55`: one byte past `LDA000` (`$A000-$BFEF`), in the RAM under BASIC,
+changed although no DMA part reaches it (the parts end at `$A7FF`, `$AFFF`, `$B7FF`, `$BFEF`). *Quest for the King*, which loads under the
+ROMs, failed at random. Every earlier DMA run on hardware (LOADTEST, q4k, DMATEST; sections 49, 62) was on a C128 in C64 mode, so the bug
+was in every DMA build (0.9.0.52 on) and only showed once a C64 ran one.
+
+**Cause** (from the code; the address fits, the bus state is not measured). While /DMA holds the CPU nobody drives the address bus or R/W,
+and the lines float up: `isrPHI2` sees a CPU read of `$FFFF` (section 62) and hands it to `fBusSnoop` first. Upstream's `CloseDMA()` (#106)
+holds the check off only for the release cycle. In the other held cycles (`DMA_S_TransferReady` before the transfer, `TransferComplete`
+after it) `KernalCheck` still runs, and on a C64 it senses HIRAM the Skoe way: it drives the address with A14 low (`$FFFF` -> `$BFFF`) and
+asserts /EXROM and /GAME, with R/W and the data bus owned by nobody and R/W just let go by the DMA write. `$BFFF` is exactly that address.
+A C128 senses by DMA (section 40's note on PR 78) and never drives A14, which is why the C128 runs were clean.
+
+**Fix** (glue only). `TD_DmaDo` (DMA LOAD, SAVE, VERIFY and the pointer writes) and `TD_BorderDMA` (the Alt-button flash) put
+`tdDmaSnoop` in front of the hooked check for the whole DMA (`TD_DmaSnoopOn` before `PerformDMA`/`HoldC64`, `TD_DmaSnoopOff` after
+`CloseDMA`, both `MASKEDRUN`: they mask interrupts for the swap, and the tree's build refuses a mask in flash code). It declines every cycle while /DMA is held (`DMA_S_ActiveReady` ..
+`DMA_S_TransferComplete`, and `DMA_S_StartDisable`) and hands the rest to the check: the start handshake's cycles, in which the CPU
+still runs KERNAL code, and the first fetch after the release are served as before. Upstream's `CloseDMA` then wraps ours for the release,
+which changes nothing. Cost: one state load and compare ahead of the check while a drive DMA is pending, when the CPU only polls the mailbox.
+A snoop that changes `fBusSnoop` meanwhile (the REU's `$FF00` wait) keeps its change, as with `CloseDMA`. Other DMA users (remote
+`trmon` reads, the REU) still run with the check on held cycles: the same exposure on a C64, upstream's to fix (suggested there).
+
+**Tests.** `tests/fw_host`: the stub's DMAs offer held cycles (`$FFFF` reads in `TransferReady` and `TransferComplete`) to `fBusSnoop`,
+and its `KernalCheck` counts any it sees: none during a DMA LOAD or the border flash, the check hooked again after, the guard byte left
+alone; a bare `PerformDMA` with the check hooked shows the count rising (the test can see the bug). The tree builds (`tr-plus-dma`: `TeensyROM+_0.9.0.2.80-DMA_full.hex`).
+**On hardware (owner, 2026-12-10, a real C64, the 0.9.0.2.80-DMA build):** tested successfully.
