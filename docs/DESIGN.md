@@ -1556,3 +1556,59 @@ A snoop that changes `fBusSnoop` meanwhile (the REU's `$FF00` wait) keeps its ch
 and its `KernalCheck` counts any it sees: none during a DMA LOAD or the border flash, the check hooked again after, the guard byte left
 alone; a bare `PerformDMA` with the check hooked shows the count rising (the test can see the bug). The tree builds (`tr-plus-dma`: `TeensyROM+_0.9.0.2.80-DMA_full.hex`).
 **On hardware (owner, 2026-12-10, a real C64, the 0.9.0.2.80-DMA build):** tested successfully.
+
+## 69. HELDTEST: C64 RAM while the TR+ holds the CPU, without TDrive (test program; py65; not on hardware)
+
+**Why.** Section 68's fix covers the drive's own DMAs only. The exposure is upstream's: while /DMA holds the CPU every cycle but the
+transfer itself still reaches `fBusSnoop` and the C64's own RAM decode, and upstream's `CloseDMA()` declines only the release cycle.
+Section 68's explanation also has a gap: `KernalCheck` drives the address (`$FFFF` with A14 low = `$BFFF`, /EXROM and /GAME: 16K mode,
+where a write reaches RAM) only while `HIRAM_State` is Unknown, i.e. after a write to `$00`/`$01` and before the next `$E000+` read.
+In the ROM state it asserts /GAME alone and drives data, not the address. So something made the state Unknown at the hold: LOADTEST's
+own `$01` writes landing right before one, or a held cycle misread as a `$00`/`$01` write. HELDTEST separates these, and checks what
+could go wrong with no Kernal Replace at all.
+
+**What a hold could do** (from the code at `0056cc68`; none of it measured):
+1. Kernal Replace on a C64: the Skoe sense on a held `$FFFF` read writes RAM `$BFFF` when R/W is low then (section 68).
+2. Any handler: R/W low (driven, or floating low after a DMA write) in a held cycle makes the C64 write RAM at the floating address
+   itself (`$FFFF`): the PLA decodes a CPU write, as it does for the TR's own DMA writes.
+3. Any snoop that waits for a write: a held cycle misread as one. Upstream's only such snoop besides Kernal Replace's `$01` watch is the
+   REU's `$FF00` trigger (`REU_FF00_W_Check`, hooked while a command waits for it).
+4. The DMA start (Zweijtzer's safe freeze in `isrPHI2`) landing in the CPU's writes: a lost store, a lost stack push. With Kernal
+   Replace hooked the state machine misses every cycle the check claims (section 60's finding), without it it sees them all.
+5. The release: upstream's remote pause (`C64PauseOffToken`) sets `DMA_S_StartDisable` without `CloseDMA()`'s snoop swap, so under
+   Kernal Replace (which claims the held `$FFFF` reads) only BA-low cycles let the release through: with the screen blank and no
+   sprites, section 62's hang.
+
+**Program** (`tests/asm/heldtest.s`, `HELDTEST` on the test disk and `heldtest.prg` beside it; ca65, `$0801-$0FFF`). It asks for a mode,
+whether to arm a REU command (only when REU registers answer: `$DF02/$DF03` read back) and whether to blank the screen. It fills guard
+pages `$1800-$CFFF` and `$E000-$FFFF` (the RAM under BASIC and the KERNAL included; `$FFFA-$FFFF` point at an RTI) with
+`lo EOR (hi * $3B + $C3)`, then loops: its own stores (`$1000` page written and read back), 16 pushes and pulls and a JSR chain with
+the stack pointer checked, one guard page, the REU status. Wrong bytes are logged (first 16, plus the last), counted and repaired;
+the border turns red. Status for the host at `$1100` (`S_*` in the source), the same on screen. RUN/STOP quits.
+* **Mode A**: SEI, `$01 = $35` written at the top of every loop and after every guard page, no KERNAL reads but the guard pages
+  `$E0-$FF`, so under Kernal Replace HIRAM is Unknown almost all the time: case 1 on every hold, whatever made it Unknown before.
+* **Mode B**: IRQ on, `GETIN` every loop; the ROM pages are checked with `$35` and every `$01` write is followed at once by a read of
+  `$E000`, so Unknown never lasts more than one instruction: a `$BFFF` hit here means a held cycle was misread as a `$00/$01` write.
+* **REU trigger**: a one-byte stash from `$1180` waits for `$FF00` (command `$80`); the program never writes `$FF00` after arming
+  (a guard repair there is skipped), so the end-of-block bit means case 3.
+
+**Host** (`tools/heldtest.py -H <ip>`, teensyrom-rcp's `trlib`, TCP): rounds of `write`, `verify` (write, read back, compare), `read`,
+`peek` (one-byte reads: many short holds) and `pause` (one long hold, `--hold` ms), `--op mix` by default, all into `$1200-$17FF`.
+It reads the status every `--every` seconds, prints the C64's new log entries, and stops when the loop counter stands still (a crash,
+or a hold never released) or a DMA fails. Exit status 1 on any error.
+
+**Runs to make** (a C64 first, then a C128 as the control; Ethernet, not USB):
+
+| Special IO | mode | op | tells |
+|---|---|---|---|
+| None | A, B | mix | cases 2 and 4 without any snoop: must be clean |
+| Kernal Replace (a stock KERNAL image file) | A | write, read, mix | case 1 with the sense forced: a `$BFFF` hit means R/W is low in held cycles |
+| Kernal Replace | B | mix | case 1 as it happens in use: a `$BFFF` hit means a misread `$00/$01` write |
+| 512KB REU | A or B, trigger armed | mix | case 3 |
+| None / Kernal Replace | blank screen | pause | case 5: expected to hang under Kernal Replace only |
+| a TDrive handler (0.9.0.80) | A | mix | the remote DMAs the drive's fix does not cover |
+
+**Tests.** `tests/test_heldtest.py` (`make test-heldtest`, py65): a clean sweep in each mode (mode A never calls the KERNAL, mode B
+never with the ROMs out), and each fault played by the test is caught where it happens: `$BFFF` changed to `$D5` (mode A), RAM `$FFFF`
+changed (mode B, banked), a lost store, a wrong stack byte, the REU command fired (and re-armed), 20 errors in one page (16 logged);
+the host script's rounds against a fake TR. **Not on hardware.**

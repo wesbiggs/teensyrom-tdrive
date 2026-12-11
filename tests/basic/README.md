@@ -39,3 +39,5 @@ Notes:
 * In VICE (`make test`, `tools/tdrive_mock.py`) all sections run except `12` (its `LDD000` would overwrite the mock's mailbox at `$C800`); `11` there checks
   the mock's RAM mailbox, so only the hardware says anything about bus timing.
 * `DMATEST` stays a program of its own (it writes `$2000-$3FFF`, where TDSUITE's BASIC is): `docs/DESIGN.md` section 48.
+* `HELDTEST` too: it needs no TDrive and runs on stock TeensyROM firmware (RAM while the TR+ holds the CPU by DMA, with
+  `tools/heldtest.py`): `docs/DESIGN.md` section 69.

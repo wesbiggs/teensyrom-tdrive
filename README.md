@@ -357,8 +357,8 @@ make build/kernal-tr.bin STOCK=/path/to/kernal-901227-03.bin
 ```
 
 ### Test disk for real hardware
-`make testdisk` builds `build/testdisk/tdtest.d64` (`TDSUITE`, the one test program, which `make test` also runs in VICE; `DMATEST`; `TDCOPY`; TDrive Config;
-and a few data files) and next to it `tdbad.d64` and `tdplain.prg`, which `TDSUITE` needs. Each release carries the three files too (built by
+`make testdisk` builds `build/testdisk/tdtest.d64` (`TDSUITE`, the one test program, which `make test` also runs in VICE; `DMATEST`; `HELDTEST`, which needs no TDrive (docs/DESIGN.md 69); `TDCOPY`; TDrive Config;
+and a few data files) and next to it `tdbad.d64` and `tdplain.prg`, which `TDSUITE` needs, and `heldtest.prg`. Each release carries these files too (built by
 `.github/workflows/artifacts.yml`). Copy all three to the root of the SD card (or USB stick), mount the disk with `OPEN15,8,15,"CD:TDTEST.D64":CLOSE15`,
 then `LOAD"TDSUITE",8` and `RUN`. It prints its results; please include them in an issue if a check fails. `tests/basic/README.md` says what each section checks.
 

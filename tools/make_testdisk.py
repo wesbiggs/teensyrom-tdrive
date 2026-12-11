@@ -48,11 +48,12 @@ c1541("-attach", str(img), "-write", str(suite_files.build_tdsuite(out, bad)), "
 from make_util import build as build_util, build_config
 c1541("-attach", str(img), "-write", str(build_util(out / "util")), "tdcopy")
 c1541("-attach", str(img), "-write", str(build_config(out / "util")), "tdconfig")
-# the one stand-alone machine-code test, a PRG with a BASIC SYS stub at $0801 (it writes $2000-$3FFF, where TDSUITE's BASIC is;
-# the other tests in tests/asm are TDSUITE's machine code, tests/asm/suite.s)
-for src in [root / "tests" / "asm" / "dmatest.s"]:
+# the stand-alone machine-code tests, PRGs with a BASIC SYS stub at $0801 (DMATEST writes $2000-$3FFF, where TDSUITE's BASIC is;
+# HELDTEST needs no TDrive and must end below its buffers at $1000; the other tests in tests/asm are TDSUITE's machine code, tests/asm/suite.s).
+# heldtest.prg also stays next to the image, for a card with stock firmware.
+for src, size in [(root / "tests" / "asm" / "dmatest.s", 0x3000), (root / "tests" / "asm" / "heldtest.s", 0x07FF)]:
     obj, prg, cfg = out / (src.stem + ".o"), out / (src.stem + ".prg"), out / "asm.cfg"
-    cfg.write_text("MEMORY { LA: start=$07FF, size=2; M: start=$0801, size=$3000, file=%O; }\n"
+    cfg.write_text(f"MEMORY {{ LA: start=$07FF, size=2; M: start=$0801, size=${size:04X}, file=%O; }}\n"
                    "SEGMENTS { LOADADDR: load=LA, type=ro; CODE: load=M, type=ro; RODATA: load=M, type=ro; }\n")
     subprocess.run(["ca65", "-o", str(obj), str(src)], check=True)
     subprocess.run(["ld65", "-C", str(cfg), "-o", str(prg), str(obj)], check=True)

@@ -52,7 +52,7 @@ Firmware integration and usage: `firmware/README.md`.
 * **Not yet checked on hardware** (TDSUITE's hand checks): `STATUS` compared with a real drive, IRQ/STOP-key interplay during loads, `LOAD` with no device number,
   TDrive+REU (REU-checker 512 KB with an image mounted), the TDCOPY machine-code rewrite (SD to 1541 and back), `S:` on a read-only image file (26);
   the same hand checks on a C128 in C64 mode (its "run all" passes, see above).
-* **The test program is `TDSUITE`** (since 0.9.0.64 the only one besides `DMATEST`: the separate BASIC tests SEQTEST, DOSTEST, DOS2TEST, BLKTEST, RELTEST,
+* **The test program is `TDSUITE`** (since 0.9.0.64 the only one besides `DMATEST` and, since 0.9.0.81, `HELDTEST`: the separate BASIC tests SEQTEST, DOSTEST, DOS2TEST, BLKTEST, RELTEST,
   CDTEST, GETRAW, SOAK, STATUS, RENUM became its checks or menu items 15-17, and BUSTEST, LOADTEST, VAULTTEST, REUTEST are machine code appended to it
   (`tests/asm/suite.s`, linked after the BASIC text by `tools/suite_files.py`'s `build_tdsuite`; menu items 11-14; the build fails past `$5800`, and TDSUITE lowers the
   top of BASIC to `$6000`). It is on `build/testdisk/tdtest.d64` (`make testdisk`) and runs inside VICE in `make test` (all but `12`, whose `LDD000` hits the mock's
@@ -143,6 +143,11 @@ Firmware integration and usage: `firmware/README.md`.
   `KernalCheck` asserts `/GAME` only on CPU reads). `DMATEST` on the test disk waits while `tools/dmatest.py -H <ip>` writes 28.4 KB a round with `WriteC64Mem` (needs teensyrom-rcp's `trlib.py`),
   then checks every byte (under ROM too), three guard pages and the served KERNAL's sum. py65 (`make test-dmatest`); **passes on a C128 in C64 mode (owner, 2026-11-08; not yet on a C64)**:
   250 rounds, only the `--selftest` byte counted. A 4 KB `WriteC64Mem` once timed out *receiving* over TCP (no `fnet_poll()` in the remote command's wait while a TDrive handler runs; DESIGN 48).
+* **HELDTEST** (0.9.0.81, docs/DESIGN.md 69; no TDrive needed, stock firmware too): does C64 RAM stay intact while the TR+ holds the CPU by DMA?
+  `tests/asm/heldtest.s` guards `$1800-$FFFF` (under the ROMs too) and its own stores and stack; `tools/heldtest.py -H <ip>` holds the C64 with remote
+  writes, reads, peeks and pause. Mode A keeps Kernal Replace's HIRAM sense pending (forces 0.9.0.80's cause), mode B is normal (a `$BFFF` hit there = a held
+  cycle misread as a `$01` write: the open gap in 0.9.0.80's explanation), an armed REU command catches a false `$FF00` trigger; pause with a blank screen
+  under Kernal Replace is expected to hang (section 62's bug in upstream's remote pause). The runs to make are a table in DESIGN 69. py65 (`make test-heldtest`); **not on hardware**.
 * 0.9.0.51: remote commands keep the Ethernet stack polled while they wait for input bytes (`CmdInputPoll()` in `SerUSBIO.ino`, added to `kernal-fnet-poll.patch` and to the
   PR #85 branch, pushed 2026-11-08): with the PIT masked (0.9.0.14 / #85) a wait could not receive the rest of a payload. Builds; fw_host passes. The DMATEST time-outs it was
   meant for turned out to be WiFi loss on the host's path (DESIGN 48: `--nodelay` 300 rounds passed from the Mac, steady from a wired Pi); not shown to fix anything seen.
@@ -312,9 +317,9 @@ tools/          build.py (patch overlay; `--table` writes the patches as `td_kpa
                 d64py.py (ctypes wrappers incl. register-level VIO), xref.py (reference finder over a disassembly)
 tests/          test_d64*.py, test_tdrive.py, test_vio.py, test_vvec.py (unit), fw_host/ (glue vs host stubs; plain.cpp = the plain-TR build), devcfg.c,
                 test_tdconfig.py + c64_sim.py (TDrive Config's PRG in py65, KERNAL calls answered in Python), test_tdcopy.py (TDCOPY in py65 against tdrive.c),
-                test_banner.py, test_reset_hook.py, test_vcall_gate.py, test_dmatest.py (py65),
+                test_banner.py, test_reset_hook.py, test_vcall_gate.py, test_dmatest.py, test_heldtest.py (py65),
                 menuprobe_vice.py (the menu's probe routine in VICE with true-drive 1541s), variants_vice.py (the patch on each whitelisted ROM in VICE)
-                basic/tdsuite.bas (TDSUITE, the test program), asm/ (suite.s = TDSUITE's machine code: bustest, loadtest, vaulttest, reutest; dmatest.s stand-alone)
+                basic/tdsuite.bas (TDSUITE, the test program), asm/ (suite.s = TDSUITE's machine code: bustest, loadtest, vaulttest, reutest; dmatest.s and heldtest.s stand-alone)
 build/          generated, git-ignored (kernal images derived from the ROM, libd64.dylib, disassembly)
 ```
 
@@ -327,6 +332,7 @@ build/          generated, git-ignored (kernal images derived from the ROM, libd
 * `make test-reset` — the cold-start hook `rst_hook` (SYS64738 back to the menu) in py65 (skipped without py65; also part of `make test`).
 * `make test-variants` — the patch on every ROM in `TD_KnownKernals`, in VICE (mock `variant` scenario); the ROMs are looked up next to `STOCK`
   (VICE's `C64/` and `C128/` data folders), missing ones skipped. Part of `make test`. `make test-fw` passes `STOCK` so the glue's in-memory patch is compared with `kernal-tr.bin`.
+* `make test-heldtest` — HELDTEST (`tests/asm/heldtest.s`, RAM while the TR+ holds the CPU; run with `tools/heldtest.py`) in py65, plus the host script's rounds (skipped without py65; also part of `make test`).
 * `make test-dmatest` — DMATEST (`tests/asm/dmatest.s`, the TR+ DMA-write check run with `tools/dmatest.py`) in py65 (skipped without py65; also part of `make test`).
 * `make test-banner` — the banner's `td_banner` in py65 with a fake serial bus (skipped without py65; also part of `make test`).
 * `make util` — `build/util/tdcopy.prg`, the file and whole-disk copy utility between any two units (also on the test disk), and `build/util/TDrive Config.prg`.

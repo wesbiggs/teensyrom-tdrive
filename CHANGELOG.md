@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.9.0.81
+
+### Added
+- **`HELDTEST`: is C64 RAM safe while the TeensyROM+ holds the CPU by DMA?** A stand-alone test that needs no TDrive: it runs under
+  any Special IO on stock TeensyROM firmware too. The C64 program (`HELDTEST` on `tdtest.d64`, and `heldtest.prg` on its own) guards
+  the RAM from `$1800` to `$FFFF`, under the ROMs too, and checks its own stores and stack, while `tools/heldtest.py` holds the C64 by
+  DMA again and again with the remote commands (writes, reads, peeks, pause). Mode A keeps Kernal Replace's HIRAM sense pending, which
+  forces the cause of the 0.9.0.80 bug; mode B runs normally; an armed REU command catches a false `$FF00` trigger. py65 tests;
+  **not on hardware**. `docs/DESIGN.md` section 69.
+
 ## v0.9.0.80
 
 ### Fixed
