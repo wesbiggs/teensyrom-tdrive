@@ -143,7 +143,9 @@ class HeldTest(unittest.TestCase):
         self.assertEqual(st.log[0], (0xFF, 0xBF, 0xD5, guard(0xBFFF), 1))
         self.assertEqual(s.ram[0xBFFF], guard(0xBFFF))       # repaired
         self.assertEqual(s.ram[0xD020], 2)
-        self.assertEqual(heldtest.entry(st.log[0]), "$bfff: guard byte changed, got $d5 expected $%02x" % guard(0xBFFF))
+        self.assertEqual(heldtest.entry(st.log[0]), f"$bfff: guard byte changed, got $d5 expected ${guard(0xBFFF):02x}  (bits {0xD5 ^ guard(0xBFFF):08b} changed)")
+        self.assertEqual(st.version, 2)
+        self.assertEqual(st.ring, st.log)                  # one error: the same entry in both
         self.assertEqual(s.screen_hex(12, 10, 4), "BFFF")
         self.assertEqual(s.screen_hex(7, 10, 4), "0001")
 
@@ -222,9 +224,31 @@ class HeldTest(unittest.TestCase):
         self.assertEqual((st.gerr, st.nlog, len(st.log)), (20, 16, 16))
         self.assertEqual(st.log[15][:2], (0x2F, 0x18))
         self.assertEqual(st.last[:2], (0x33, 0x18))
+        self.assertEqual([e[0] for e in st.ring], list(range(0x24, 0x34)))     # the last 16, oldest first
+        self.assertEqual(sum(st.up) + sum(st.dn), 20 * 8)                     # every bit of 20 bytes flipped
+        for b in range(8):                                                    # each bit counted in the direction it went
+            want_up = sum(1 for i in range(20) if not guard(0x1820 + i) >> b & 1)
+            self.assertEqual((st.up[b], st.dn[b]), (want_up, 20 - want_up))
+        mask, addrs = heldtest.addr_mask(st.log + st.ring)
+        self.assertEqual(len(addrs), 20)
+        self.assertEqual(mask, "0001 1000 001x xxxx")
+
+    def test_bit_tally_skips_sp_and_reu(self):
+        def fire(s): s.reu_status = 0x40
+        s = Sim("AYN", stop=8, events={5: fire}, reu=True)
+        st = s.go()
+        self.assertEqual(st.reu, 1)
+        self.assertEqual(sum(st.up) + sum(st.dn), 0)
+        self.assertEqual(heldtest.bit_report(st), [])
 
 
 class Host(unittest.TestCase):
+    def test_addr_mask(self):
+        e = [(0x01, 0x71, 0, 1, 1), (0x84, 0x73, 0, 1, 1), (0x04, 0xF7, 0, 1, 1), (0, 1, 2, 3, 4)]   # SP entries are left out
+        self.assertEqual(heldtest.addr_mask(e), ("x111 0xx1 x000 0x0x", [0x7101, 0x7384, 0xF704]))
+        self.assertEqual(heldtest.addr_mask(e[:1])[0], None)
+
+
     """tools/heldtest.py's rounds against a fake TR (RAM only)"""
     class FakeTR:
         def __init__(self, flip=None):

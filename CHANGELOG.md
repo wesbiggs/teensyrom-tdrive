@@ -7,8 +7,10 @@
   any Special IO on stock TeensyROM firmware too. The C64 program (`HELDTEST` on `tdtest.d64`, and `heldtest.prg` on its own) guards
   the RAM from `$1800` to `$FFFF`, under the ROMs too, and checks its own stores and stack, while `tools/heldtest.py` holds the C64 by
   DMA again and again with the remote commands (writes, reads, peeks, pause). Mode A keeps Kernal Replace's HIRAM sense pending, which
-  forces the cause of the 0.9.0.80 bug; mode B runs normally; an armed REU command catches a false `$FF00` trigger. py65 tests;
-  **not on hardware**. `docs/DESIGN.md` section 69.
+  forces the cause of the 0.9.0.80 bug; mode B runs normally; an armed REU command catches a false `$FF00` trigger. `--phases` counts
+  each kind of hold on its own, and every data bit's flips are counted. py65 tests. **First hardware runs (owner, 2026-12-11, a real C64,
+  Special IO None, a TDrive build):** C64 RAM changed while the TR+ held the CPU, by reads, writes and pause alike (one to three bits of
+  the old contents, the same cells each run); none without DMA. Stock firmware not yet run. `docs/DESIGN.md` section 69.
 
 ## v0.9.0.80
 

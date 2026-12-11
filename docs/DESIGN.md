@@ -1557,7 +1557,7 @@ and its `KernalCheck` counts any it sees: none during a DMA LOAD or the border f
 alone; a bare `PerformDMA` with the check hooked shows the count rising (the test can see the bug). The tree builds (`tr-plus-dma`: `TeensyROM+_0.9.0.2.80-DMA_full.hex`).
 **On hardware (owner, 2026-12-10, a real C64, the 0.9.0.2.80-DMA build):** tested successfully.
 
-## 69. HELDTEST: C64 RAM while the TR+ holds the CPU, without TDrive (test program; py65; not on hardware)
+## 69. HELDTEST: C64 RAM while the TR+ holds the CPU, without TDrive (test program; py65; first hardware runs: RAM changes under Special IO None)
 
 **Why.** Section 68's fix covers the drive's own DMAs only. The exposure is upstream's: while /DMA holds the CPU every cycle but the
 transfer itself still reaches `fBusSnoop` and the C64's own RAM decode, and upstream's `CloseDMA()` declines only the release cycle.
@@ -1583,8 +1583,9 @@ could go wrong with no Kernal Replace at all.
 whether to arm a REU command (only when REU registers answer: `$DF02/$DF03` read back) and whether to blank the screen. It fills guard
 pages `$1800-$CFFF` and `$E000-$FFFF` (the RAM under BASIC and the KERNAL included; `$FFFA-$FFFF` point at an RTI) with
 `lo EOR (hi * $3B + $C3)`, then loops: its own stores (`$1000` page written and read back), 16 pushes and pulls and a JSR chain with
-the stack pointer checked, one guard page, the REU status. Wrong bytes are logged (first 16, plus the last), counted and repaired;
-the border turns red. Status for the host at `$1100` (`S_*` in the source), the same on screen. RUN/STOP quits.
+the stack pointer checked, one guard page, the REU status. Wrong bytes are logged (the first 16 and, since v2, a ring of the last 16),
+counted per data bit and direction (v2), and repaired; the border turns red. Status for the host at `$1100-$11FF` (`S_*` in the source),
+the same on screen. RUN/STOP quits.
 * **Mode A**: SEI, `$01 = $35` written at the top of every loop and after every guard page, no KERNAL reads but the guard pages
   `$E0-$FF`, so under Kernal Replace HIRAM is Unknown almost all the time: case 1 on every hold, whatever made it Unknown before.
 * **Mode B**: IRQ on, `GETIN` every loop; the ROM pages are checked with `$35` and every `$01` write is followed at once by a read of
@@ -1595,7 +1596,11 @@ the border turns red. Status for the host at `$1100` (`S_*` in the source), the 
 **Host** (`tools/heldtest.py -H <ip>`, teensyrom-rcp's `trlib`, TCP): rounds of `write`, `verify` (write, read back, compare), `read`,
 `peek` (one-byte reads: many short holds) and `pause` (one long hold, `--hold` ms), `--op mix` by default, all into `$1200-$17FF`.
 It reads the status every `--every` seconds, prints the C64's new log entries, and stops when the loop counter stands still (a crash,
-or a hold never released) or a DMA fails. Exit status 1 on any error.
+or a hold never released) or a DMA fails. A changed byte is found only when the sweep reaches its page, and not at all while the C64
+is paused, so every count the script reports is read after `--settle` seconds without DMA (1.5 sweeps, timed at the start; the first
+version read the end count at once and called a pause run clean that had 281 errors). `--phases all` runs `none`, `read`, `peek`,
+`write`, `verify` and `pause` for `--seconds` each and reports what each added. The end report counts every data bit's flips by
+direction and shows which address bits the logged errors share. Exit status 1 on any error.
 
 **Runs to make** (a C64 first, then a C128 as the control; Ethernet, not USB):
 
@@ -1612,3 +1617,18 @@ or a hold never released) or a DMA fails. Exit status 1 on any error.
 never with the ROMs out), and each fault played by the test is caught where it happens: `$BFFF` changed to `$D5` (mode A), RAM `$FFFF`
 changed (mode B, banked), a lost store, a wrong stack byte, the REU command fired (and re-armed), 20 errors in one page (16 logged);
 the host script's rounds against a fake TR. **Not on hardware.**
+
+**First hardware runs (owner, 2026-12-11, a real C64, the 0.9.0.1.78 TDrive build, Special IO None, mode A, Ethernet):**
+* HELDTEST alone (no host): clean over several sweeps.
+* `--op mix` 120 s: GUARD 12484 in 40 sweeps, CPU 0, DATA 0. `--op read` 10 s: GUARD 43. `--op write` 10 s: GUARD 65.
+  `--op pause` (50 ms holds): the host said clean, but the C64 counted 281 once it could sweep again (the settle above came from this).
+* So holding the C64 changes its RAM with no snoop hooked at all, reads as much as writes: not Kernal Replace's sense, not the TR's
+  R/W after a write, not DMA data at a wrong address (the bytes are the old contents with 1-3 bits changed, never the host's data).
+* The 51 logged errors: only D7, D6, D4, D2 and D0 ever change (D6 and D4 most), never D1, D3 or D5; in both directions. The read and
+  write runs log the same cells, often with the same change (`$F101` `$4F`->`$5F`, `$7101` `$CF`->`$DF`, `$7384` `$C0`->`$D0`/`$D4`),
+  and the same address mask, A15..A0 `x111 0xx1 x000 0xxx`: pages `$71 $73 $75 $77 $F1 $F3 $F5 $F7`, low bytes `$01-$06` and `$81-$86`.
+  The mix run (with pauses) spread wider (`$F00A`-`$F08A`, `$7F8C`).
+* Reading (not proven): fixed weak cells losing charge in both directions, per bit (chip), in a few address groups, worse with longer
+  holds, looks like DRAM decay, i.e. refresh missed or disturbed while the CPU is held, rather than stray writes. CPU 0 fits: the
+  store page is rewritten every loop, a guard byte waits a sweep. Next: the same on stock Beta 0.9.0.2; `--phases all`; `pause` with
+  `--hold` 1, 5, 20, 100 ms (decay grows with the hold); the same with the screen blanked; a C128 as the control.

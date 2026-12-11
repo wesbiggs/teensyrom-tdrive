@@ -147,7 +147,9 @@ Firmware integration and usage: `firmware/README.md`.
   `tests/asm/heldtest.s` guards `$1800-$FFFF` (under the ROMs too) and its own stores and stack; `tools/heldtest.py -H <ip>` holds the C64 with remote
   writes, reads, peeks and pause. Mode A keeps Kernal Replace's HIRAM sense pending (forces 0.9.0.80's cause), mode B is normal (a `$BFFF` hit there = a held
   cycle misread as a `$01` write: the open gap in 0.9.0.80's explanation), an armed REU command catches a false `$FF00` trigger; pause with a blank screen
-  under Kernal Replace is expected to hang (section 62's bug in upstream's remote pause). The runs to make are a table in DESIGN 69. py65 (`make test-heldtest`); **not on hardware**.
+  under Kernal Replace is expected to hang (section 62's bug in upstream's remote pause). The runs to make are a table in DESIGN 69. py65 (`make test-heldtest`).
+  **On hardware (owner, 2026-12-11, a real C64, Special IO None, the 0.9.0.1.78 TDrive build):** RAM changes while the C64 is held (reads, writes, pause alike; 1-3 bits of the
+  old byte, only D0/D2/D4/D6/D7, the same cells each run, low bytes `$01-$06`/`$81-$86`); clean without DMA. Looks like DRAM decay during holds (unproven); stock firmware not yet run.
 * 0.9.0.51: remote commands keep the Ethernet stack polled while they wait for input bytes (`CmdInputPoll()` in `SerUSBIO.ino`, added to `kernal-fnet-poll.patch` and to the
   PR #85 branch, pushed 2026-11-08): with the PIT masked (0.9.0.14 / #85) a wait could not receive the rest of a payload. Builds; fw_host passes. The DMATEST time-outs it was
   meant for turned out to be WiFi loss on the host's path (DESIGN 48: `--nodelay` 300 rounds passed from the Mac, steady from a wired Pi); not shown to fix anything seen.

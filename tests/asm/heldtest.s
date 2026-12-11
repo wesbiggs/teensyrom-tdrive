@@ -11,7 +11,8 @@
 ;       lost JSR push crashes the loop, which the host sees as a stopped loop counter).
 ; The program fills guard pages $1800-$CFFF and $E000-$FFFF (RAM under BASIC and the KERNAL too) and sweeps them one page per
 ; loop, banking the ROMs out ($01 = $35). The host's DMA target $1200-$17FF is not checked here (the host reads it back).
-; Status for the host at $1100 (layout below), the same on screen; a changed guard byte is logged (first 16), counted and repaired.
+; Status for the host at $1100-$11FF (layout below), the same on screen; a changed guard byte is logged (the first 16 and a ring of
+; the last 16), counted per data bit and direction, and repaired.
 ; Pattern: byte at hi:lo = lo EOR (hi * $3B + $C3); $FFFA-$FFFF hold vectors to an RTI.
 CHROUT   = $FFD2
 GETIN    = $FFE4
@@ -30,6 +31,7 @@ S_REU    = ST+12            ; 16-bit: the armed REU command fired
 S_NLOG   = ST+14            ; entries in S_LOG
 S_VER    = ST+15
 S_LAST   = ST+16            ; the last error: addr lo, hi, got, expected, kind
+S_RIDX   = ST+21            ; next S_RING entry (0-15)
 S_LOG    = ST+$20           ; NLOG x 5 bytes, the first errors
 GP       = ST+$70           ; guard page being checked
 HK       = ST+$71           ; its pattern key
@@ -37,9 +39,14 @@ TSP      = ST+$72
 TX       = ST+$73
 ELO      = ST+$74
 EHI      = ST+$75
-REUSRC   = ST+$80           ; the armed REU command's (stash) source byte
+TD       = ST+$76           ; logerr: the changed bits
+TM       = ST+$77           ; logerr: the bit looked at
+S_RING   = ST+$80           ; NLOG x 5 bytes, the last errors (a ring; S_RIDX = the oldest once full)
+S_UP     = ST+$D0           ; 8 x 16-bit: per data bit, how often it went 0 -> 1 (kinds 1-3)
+S_DN     = ST+$E0           ; 8 x 16-bit: per data bit, how often it went 1 -> 0
+REUSRC   = ST+$FF           ; the armed REU command's (stash) source byte
 NLOG     = 16
-VERSION  = 1
+VERSION  = 2
 
 F_B      = 1                ; mode B: IRQ and KERNAL run (else mode A: $01 written every loop, SEI, no KERNAL reads)
 F_REU    = 2                ; a REU stash waits for a write to $FF00
@@ -91,11 +98,11 @@ ekind    = $FE
         .word 10
         .byte $9E, "2061", 0
 @next:  .word 0
-        ldx #$7F
-        lda #0
+        ldx #0
+        txa
 :       sta ST,x
-        dex
-        bpl :-
+        inx
+        bne :-
         lda #VERSION
         sta S_VER
         lda #$93
@@ -446,7 +453,53 @@ logerr: lda ELO
         lda ekind
         sta S_LOG+4,x
         inc S_NLOG
-@full:  lda #2                  ; border red from the first error on
+@full:  lda S_RIDX              ; the ring of the last NLOG
+        asl
+        asl
+        adc S_RIDX              ; carry clear: S_RIDX < 16
+        tax
+        lda ELO
+        sta S_RING,x
+        lda EHI
+        sta S_RING+1,x
+        lda tgot
+        sta S_RING+2,x
+        lda texp
+        sta S_RING+3,x
+        lda ekind
+        sta S_RING+4,x
+        lda S_RIDX
+        clc
+        adc #1
+        and #NLOG-1
+        sta S_RIDX
+        lda ekind               ; per-bit tally of data bytes (not SP or REU entries)
+        cmp #K_SP
+        bcs @nt
+        lda tgot
+        eor texp
+        sta TD
+        lda #1
+        sta TM
+        ldx #0
+@b:     lda TD
+        and TM
+        beq @nx
+        lda tgot
+        and TM
+        beq @dn
+        inc S_UP,x
+        bne @nx
+        inc S_UP+1,x
+        jmp @nx
+@dn:    inc S_DN,x
+        bne @nx
+        inc S_DN+1,x
+@nx:    inx
+        inx
+        asl TM
+        bne @b
+@nt:    lda #2                  ; border red from the first error on
         sta $D020
         rts
 
@@ -591,7 +644,7 @@ menun:  .byte "HELDTEST: C64 RAM WHILE THE TR+ HOLDS", 13
 reuq:   .byte "ARM A REU $FF00 TRIGGER (Y/N)? ", 0
 blankq: .byte "BLANK THE SCREEN (Y/N)? ", 0
 filln:  .byte "FILLING GUARDS...", 13, 0
-hdr:    .byte "HELDTEST V1: RAM WHILE THE TR+ HOLDS", 13, 13, 0
+hdr:    .byte "HELDTEST V2: RAM WHILE THE TR+ HOLDS", 13, 13, 0
 modean: .byte "MODE A: $01 FORCED, IRQ OFF, NO KERNAL", 13, 0
 modebn: .byte "MODE B: NORMAL, IRQ AND KERNAL RUN", 13, 0
 reun:   .byte "REU $FF00 TRIGGER ARMED", 13, 0
