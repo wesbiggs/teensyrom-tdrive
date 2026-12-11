@@ -1557,7 +1557,7 @@ and its `KernalCheck` counts any it sees: none during a DMA LOAD or the border f
 alone; a bare `PerformDMA` with the check hooked shows the count rising (the test can see the bug). The tree builds (`tr-plus-dma`: `TeensyROM+_0.9.0.2.80-DMA_full.hex`).
 **On hardware (owner, 2026-12-10, a real C64, the 0.9.0.2.80-DMA build):** tested successfully.
 
-## 69. HELDTEST: C64 RAM while the TR+ holds the CPU, without TDrive (test program; py65; first hardware runs: RAM changes under Special IO None)
+## 69. HELDTEST: C64 RAM while the TR+ holds the CPU, without TDrive (test program; py65; on hardware: holds change RAM with the screen on, stock firmware too)
 
 **Why.** Section 68's fix covers the drive's own DMAs only. The exposure is upstream's: while /DMA holds the CPU every cycle but the
 transfer itself still reaches `fBusSnoop` and the C64's own RAM decode, and upstream's `CloseDMA()` declines only the release cycle.
@@ -1632,3 +1632,17 @@ the host script's rounds against a fake TR. **Not on hardware.**
   holds, looks like DRAM decay, i.e. refresh missed or disturbed while the CPU is held, rather than stray writes. CPU 0 fits: the
   store page is rewritten every loop, a guard byte waits a sweep. Next: the same on stock Beta 0.9.0.2; `--phases all`; `pause` with
   `--hold` 1, 5, 20, 100 ms (decay grows with the hold); the same with the screen blanked; a C128 as the control.
+
+**Stock firmware (owner, 2026-12-11, 0.9.1 = 0.9.0.2 + release, Special IO None, the same C64: board 250425, mode A, HELDTEST v2):**
+* `--phases all`, 10 s each, counts after 5.6 s quiet: none 0, read 69, peek 44, write 78, verify 80 (the data read back always right),
+  pause 661. CPU 0 throughout. 932 errors: D3 never, D1 10 times, D5 42; D4, D6, D2 the most; both directions.
+* Pause by hold length (two runs each): 1 ms 1304/1337, 20 ms 960/717, 100 ms 931/990. **Not decay**: the damage comes with a hold's start
+  or end, not its length (the refresh reading above is withdrawn).
+* **The same phases with the screen blanked: 0 in every op.** So it takes a hold *and* the VIC's BA-low cycles (badlines).
+* Suspect: `isrPHI2` starts a hold on a cycle with BA already low (and the remote pause waits for a badline on purpose); the release comes on
+  whatever cycle is next. A REU takes the bus only with BA high. Why that would flip bits in fixed cells is not known (no scope).
+* Experimental builds on `Release_v0.9.1` (local branch `exp/dma-ba-high` in the TeensyROM checkout, `DMA_EXP_START_BA_HIGH` /
+  `DMA_EXP_RELEASE_BA_HIGH` in `ISRs.c`): 0.9.1.901 never starts on a BA-low cycle, 0.9.1.902 also releases only with BA high, 0.9.1.903
+  releases only with BA high; hexes in `build/firmware-exp/`. Not run yet.
+* Why nobody saw it: upstream's DMA tests read back the page they wrote, at once; the damage is elsewhere and shows later; our earlier
+  whole-memory test (DMATEST) and every earlier DMA run were on a C128. The report for upstream: `docs/UPSTREAM-dma-hold-changes-ram.md`.
