@@ -2942,7 +2942,7 @@ index 5c20eda..d1928c4 100644
       rtFilePrg  , IOH_TR_BASIC     , (char*)"BASIC with TeensyROM Commands"    , (uint8_t*)TRCBC_prg                  , sizeof(TRCBC_prg) ,
       rtFileCrt  , IOH_None         , (char*)"Super Expander 64"                , (uint8_t*)super_expander_64_crt      , sizeof(super_expander_64_crt) ,
 diff --git a/Source/Teensy/MinimalBoot/Common/Common_Defs.h b/Source/Teensy/MinimalBoot/Common/Common_Defs.h
-index 967599c..9999bac 100644
+index 002ee95..4c3d1b1 100644
 --- a/Source/Teensy/MinimalBoot/Common/Common_Defs.h
 +++ b/Source/Teensy/MinimalBoot/Common/Common_Defs.h
 @@ -14,9 +14,13 @@
@@ -2959,15 +2959,6 @@ index 967599c..9999bac 100644
  
  #if defined(DbgSnoopTap) && defined(Fab04_FullDMACapable) && !defined(MinimumBuild)
     #define SnoopTapBuild              //the snoop tap's hooks in isrPHI2 and the data port waits
-@@ -42,7 +46,7 @@
-   // #define DbgSignalSenseReset
- 
- 
--#define TRVersion              "0.9.0.2"    //*VERSION*
-+#define TRVersion              "0.9.0.2.80"    //*VERSION*  (stock 0.9.0.2 + TDrive rev 80)
- // Special builds: tools/build-firmware.mjs --tag <name> defines TRVersionSuffix as "-<name>",
- // and a build with uncommitted edits to the image sources adds "*". Arduino IDE builds have
- // none. Leave TRVersion to releases: it names the hex and the browser's User-Agent.
 @@ -104,6 +108,8 @@ static_assert(sizeof(strVersionNumber) <= 41, "strVersionNumber must fit the 40-
  #define FWCheckToken      0x64E0  // Check firmware type
  #define FWMinimalToken    0x64E1  // Minimal firmware response

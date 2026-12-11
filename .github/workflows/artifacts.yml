@@ -1,9 +1,10 @@
 # Build artifacts: everything a release ships, attached to the GitHub release when one is published.
 # Firmware: three hex files with tools/build_firmware.sh (the TeensyROM commit in firmware/UPSTREAM + firmware/teensyrom-tdrive.patch,
 # TeensyROM's own build script):
-#   tr           TeensyROM_<ver>_full.hex        plain TR, without DMA LOAD
-#   tr-plus      TeensyROM+_<ver>_full.hex       TR+, without DMA LOAD (the TD_DMA_LOAD=0 build, docs/DESIGN.md 49)
-#   tr-plus-dma  TeensyROM+_<ver>-DMA_full.hex   TR+ with DMA LOAD (Fab04_TDriveDMALoad; the version on the menu reads <ver>-DMA)
+#   tr           TeensyROM_<ver>-tdrive-<REV>_full.hex        plain TR, without DMA LOAD
+#   tr-plus      TeensyROM+_<ver>-tdrive-<REV>_full.hex       TR+, without DMA LOAD (the TD_DMA_LOAD=0 build, docs/DESIGN.md 49)
+#   tr-plus-dma  TeensyROM+_<ver>-tdrive-<REV>-DMA_full.hex   TR+ with DMA LOAD (Fab04_TDriveDMALoad)
+# <ver> is upstream's TRVersion; -tdrive-<REV> is upstream's special-build --tag (firmware/REV), also on the C64 banner (docs/DESIGN.md 69).
 # The plain TR hex has no TDrive yet (TDrive sits under Fab04_KernalReplace, TR+ only); it is built so the release carries both boards' files.
 # Test files (tools/make_testdisk.py, tests/basic/README.md), to copy to the root of the SD card or USB stick:
 #   tdtest.d64   TDSUITE, DMATEST, LOADTEST's data files, HELLO, BIG, TDCOPY, TDrive Config
@@ -55,7 +56,7 @@ jobs:
       - name: Build ${{ matrix.target }}
         run: tools/build_firmware.sh ${{ matrix.target }} build/release --install-toolchain
 
-      # The hex name carries the firmware version (TeensyROM+_0.9.0.45_full.hex); a release tag v<version> must match it,
+      # The hex name carries the firmware version (TeensyROM+_0.9.1-tdrive-81_full.hex); a release tag v<version> (v0.9.1-tdrive-81) must match it,
       # so a tag made before firmware/REV was bumped (or on the wrong commit) does not ship a mislabelled file.
       - name: Check the version against the tag
         if: github.event_name == 'release'
