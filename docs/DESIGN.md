@@ -1556,3 +1556,30 @@ A snoop that changes `fBusSnoop` meanwhile (the REU's `$FF00` wait) keeps its ch
 and its `KernalCheck` counts any it sees: none during a DMA LOAD or the border flash, the check hooked again after, the guard byte left
 alone; a bare `PerformDMA` with the check hooked shows the count rising (the test can see the bug). The tree builds (`tr-plus-dma`: `TeensyROM+_0.9.0.2.80-DMA_full.hex`).
 **On hardware (owner, 2026-12-10, a real C64, the 0.9.0.2.80-DMA build):** tested successfully.
+
+## 69. Built on the TeensyROM 0.9.1 tag; the version rides on upstream's build tag (0.9.0.81; host tests; not on hardware)
+
+Upstream tagged `Release_v0.9.1` on `27c53ace` (2026-12-10); its main is one docs commit later. The owner asked for the tag itself,
+not main. From `3929f2dd` (`Beta_v0.9.0.2` plus a docs commit, the 0.9.0.79 base) to the tag upstream changed docs, `tools/check-pins.mjs`
+(it skips arduino-cli 1.6.0), `bin/TeensyROM/FW_Release_History.md` (new; the 0.9 hex files went) and `TRVersion` (`0.9.1`): nothing the
+firmware runs. `tdrive-base` was rebased with `git rebase --onto 27c53ace 3929f2dd`: the seven commits are unchanged (`git range-diff`),
+with no conflict, and the new `tdrive-base` is `e165089e`. Only `tdrive-base` moved. The fork's `main` and the `shared-disk-*` branches
+are the heads of upstream PRs #88-#91 and stay where they are.
+
+**Version.** Until 0.9.0.80 `make_tr_patch.sh` rewrote `TRVersion` to `<stock>.<REV>` (`0.9.0.2.80`), and `build_firmware.sh` added
+`-DMA` to it for `tr-plus-dma`. Upstream's build has had a special-build tag since Beta 0.9.0.1 (`d2faddc`): `--tag <name>` defines
+`TRVersionSuffix` as `"-<name>"`, so the banner reads `TeensyROM+ v<TRVersion>-<name>` and the hex is `TeensyROM+_<TRVersion>-<name>_full.hex`;
+a tree with uncommitted changes adds `*` to the banner and `-dirty` to the name. Upstream's `Common_Defs.h` asks to leave `TRVersion` to
+releases, since it also goes into the browser's User-Agent (`IOH_Swiftlink.c`). So the patch leaves `TRVersion` alone, and
+`build_firmware.sh` runs `npm run build:tr|build:tr-plus -- --tag tdrive-<REV> --force` (`tdrive-<REV>-DMA` for `tr-plus-dma`, after
+checking the patched `Common_Defs.h` still defines `Fab04_TDriveDMALoad`), then fails unless the hex name ends in `-<tag>_full.hex`, so
+a `-dirty` build never ships. The patch no longer carries the REV: bumping REV alone leaves it unchanged. `TeensyROM+ v0.9.1-tdrive-81-DMA`
+is 31 characters, within the 40-column banner that `tools/lib/build-tag.mjs` allows for. The release check in `artifacts.yml` strips
+`TeensyROM+?_`, `_full.hex` and `-DMA` from the hex name, so a release's tag is now `v0.9.1-tdrive-81`. A local build of the tree without
+`--tag` reads as stock 0.9.1.
+
+The regenerated patch differs from 0.9.0.80's only in the dropped `TRVersion` hunk; no other hunk moved. Tested: the patch from and onto
+a pristine `tdrive-base`, the tree's `npm test` (515 pass), `tests/fw_host` and the rest of `make test`, and `build_firmware.sh` for `tr`,
+`tr-plus` and `tr-plus-dma` as far as the compile (`TeensyROM v0.9.1-tdrive-81`, `TeensyROM+ v0.9.1-tdrive-81`,
+`TeensyROM+ v0.9.1-tdrive-81-DMA`, a clean tree), where the cloud session stops without the Teensy core. Not on hardware: the bus
+timing is 0.9.0.79's, so `BUSTEST` (TDSUITE `11`) on a C128 in C64 mode is still the first hardware check.

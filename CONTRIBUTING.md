@@ -40,7 +40,8 @@ Run `make test` before pushing (about 4 minutes; needs `cc65`, VICE with its ROM
   driven, and keep anything the bus ISR touches in `vio_hot_t`. See "Gotchas" in `CLAUDE.md`.
 * **Anything not reachable from the bus ISR is `VD_COLD`** (flash).
 * **The mailbox is not live during BASIC init**; do not call it from reset code.
-* **Firmware version:** any change to firmware behaviour (`d64/`, `firmware/`, the patch edits) bumps `firmware/REV`, and you regenerate the patch with
+* **Firmware version:** any change to firmware behaviour (`d64/`, `firmware/`, the patch edits, a new upstream base) bumps `firmware/REV` (the build tags the
+  version `tdrive-<REV>`), and you regenerate the patch with
   `tools/make_tr_patch.sh /path/to/pristine/TeensyROM` and check it with `git apply --check` on a clean upstream checkout.
 * A hook that overwrites bytes at an entry point of the stock KERNAL must be checked against every fall-through into those bytes.
 * Names are PETSCII inside the C code; the glue converts to and from ASCII for the host file system.

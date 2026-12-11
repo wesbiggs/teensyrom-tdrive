@@ -1,5 +1,24 @@
 # Changelog
 
+## v0.9.0.81
+
+### Changed
+- **Built on TeensyROM 0.9.1.** The firmware is now upstream's release tag `Release_v0.9.1` (`27c53ace`) with TDrive on top. Since
+  the 0.9.0.2 beta that 0.9.0.80 was built on, upstream changed only its docs, the pin check and the version, so apart from the version
+  the firmware is 0.9.0.80's. `docs/DESIGN.md` section 69.
+- **The version now reads `0.9.1-tdrive-81`.** TDrive keeps upstream's version and adds its own with upstream's special-build tag:
+  the menu title reads `TeensyROM+ v0.9.1-tdrive-81`, and the files are `TeensyROM_0.9.1-tdrive-81_full.hex`,
+  `TeensyROM+_0.9.1-tdrive-81_full.hex` and `TeensyROM+_0.9.1-tdrive-81-DMA_full.hex` (they were `0.9.0.2.<REV>`). A release's
+  tag follows the same form: `v0.9.1-tdrive-81`.
+
+### Build
+- `tools/build_firmware.sh` runs upstream's `npm run build:tr` / `build:tr-plus` with `--tag tdrive-<REV>` (`tdrive-<REV>-DMA` for
+  `tr-plus-dma`) and fails unless the hex is named for that tag (a tree with uncommitted edits would add `-dirty`).
+  `tools/make_tr_patch.sh` no longer writes the REV into `TRVersion`, which stays upstream's (it also names the hex and the browser's
+  User-Agent), so the patch changed only by losing that line. The fork's `tdrive-base` is rebased onto the tag without conflicts (each
+  commit unchanged, `d64/` still byte-identical to the tree's `DiskImage`). Patch applies to a pristine `tdrive-base`; the tree's
+  `npm test` (515) passes; `build_firmware.sh` reaches the compile for all three targets with the new banner; **not on hardware**.
+
 ## v0.9.0.80
 
 ### Fixed
