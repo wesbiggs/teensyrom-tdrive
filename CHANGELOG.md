@@ -13,6 +13,8 @@
   the old contents, the same cells each run); none without DMA. **Stock firmware 0.9.1 does the same, and nothing at all with the
   screen blanked**: an upstream DMA problem with badlines, written up for upstream in `docs/UPSTREAM-dma-hold-changes-ram.md`.
   `docs/DESIGN.md` section 69.
+- HELDTEST kit (`make heldtest-kit`, `build/heldtest-kit.zip`): HELDTEST, its host script and teensyrom-rcp's `trlib.py` with a
+  README, for others to try on their own C64; `heldtest.py` also finds a `trlib.py` next to itself and reports a failed connection in one line.
 
 ## v0.9.0.80
 

@@ -150,7 +150,7 @@ Firmware integration and usage: `firmware/README.md`.
   under Kernal Replace is expected to hang (section 62's bug in upstream's remote pause). The runs to make are a table in DESIGN 69. py65 (`make test-heldtest`).
   **On hardware (owner, 2026-12-11, a real C64, Special IO None, the 0.9.0.1.78 TDrive build):** RAM changes while the C64 is held (reads, writes, pause alike; 1-3 bits of the
   old byte, the same cells each run); clean without DMA. **Stock 0.9.1 the same (board 250425); with the screen blanked nothing**; hold length does not matter (not decay).
-  Suspect: upstream starts/ends holds on BA-low (badline) cycles. Experimental 0.9.1.901/902 (no hold start/release on BA low) no better; next lead: the Ethernet PIT ISR during TCP-driven holds (upstream's `z` test masks it), 0.9.1.904 masks it (`build/firmware-exp/`, local TeensyROM branch `exp/dma-quiet-net`), not run yet.
+  Suspect: upstream starts/ends holds on BA-low (badline) cycles. Experimental 0.9.1.901/902 (no hold start/release on BA low) no better; 0.9.1.904 (Ethernet/PIT IRQs masked around holds) no better, USB serial the same: not TCP, not the Ethernet ISR. Next: other machines (`make heldtest-kit`) and a scope (upstream).
   Upstream report draft: `docs/UPSTREAM-dma-hold-changes-ram.md`. Every DMA with the screen on is exposed, the drive's DMA LOAD included.
 * 0.9.0.51: remote commands keep the Ethernet stack polled while they wait for input bytes (`CmdInputPoll()` in `SerUSBIO.ino`, added to `kernal-fnet-poll.patch` and to the
   PR #85 branch, pushed 2026-11-08): with the PIT masked (0.9.0.14 / #85) a wait could not receive the rest of a payload. Builds; fw_host passes. The DMATEST time-outs it was
@@ -337,6 +337,7 @@ build/          generated, git-ignored (kernal images derived from the ROM, libd
 * `make test-variants` — the patch on every ROM in `TD_KnownKernals`, in VICE (mock `variant` scenario); the ROMs are looked up next to `STOCK`
   (VICE's `C64/` and `C128/` data folders), missing ones skipped. Part of `make test`. `make test-fw` passes `STOCK` so the glue's in-memory patch is compared with `kernal-tr.bin`.
 * `make test-heldtest` — HELDTEST (`tests/asm/heldtest.s`, RAM while the TR+ holds the CPU; run with `tools/heldtest.py`) in py65, plus the host script's rounds (skipped without py65; also part of `make test`).
+* `make heldtest-kit` — `build/heldtest-kit.zip` for others to run HELDTEST: the PRG, `tools/heldtest.py`, teensyrom-rcp's `trlib.py` (from `../teensyrom-rcp` or `TRLIB_DIR`) and `tests/heldtest-kit/README.md` (`tools/make_heldtest_kit.py`).
 * `make test-dmatest` — DMATEST (`tests/asm/dmatest.s`, the TR+ DMA-write check run with `tools/dmatest.py`) in py65 (skipped without py65; also part of `make test`).
 * `make test-banner` — the banner's `td_banner` in py65 with a fake serial bus (skipped without py65; also part of `make test`).
 * `make util` — `build/util/tdcopy.prg`, the file and whole-disk copy utility between any two units (also on the test disk), and `build/util/TDrive Config.prg`.

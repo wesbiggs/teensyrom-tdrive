@@ -19,8 +19,9 @@ seconds while the ops run (each read is a DMA of its own). A loop counter that s
 stack push, or a hold never released: section 62's bug, which upstream's remote pause still has under Kernal Replace with the
 screen blanked). The end report has every data bit's flips by direction (all errors, counted on the C64) and which address bits
 the logged errors (the first and the last 16) have in common. A clean run: GUARD, CPU, REU and DATA all 0.
-Needs trlib.py from teensyrom-rcp: $TRLIB_DIR, or ../teensyrom-rcp next to this repository. Use TCP: a USB reply from the TR
-runs with interrupts off and makes late bus answers of its own (CLAUDE.md, remote commands)."""
+-H takes host[:port] (TCP) or a USB serial device (/dev/cu.usbmodem..., /dev/ttyACM0; POSIX only). Both show the problem.
+Needs trlib.py from teensyrom-rcp (github.com/wesbiggs/teensyrom-rcp): $TRLIB_DIR, next to this script (the HELDTEST kit), or
+../teensyrom-rcp next to this repository."""
 import argparse
 import itertools
 import os
@@ -41,8 +42,8 @@ def pattern(i, seed):
 
 
 def trlib():
-    here = Path(__file__).resolve().parent.parent
-    d = os.environ.get("TRLIB_DIR") or str(here.parent / "teensyrom-rcp")
+    me = Path(__file__).resolve().parent
+    d = os.environ.get("TRLIB_DIR") or (str(me) if (me / "trlib.py").exists() else str(me.parent.parent / "teensyrom-rcp"))
     sys.path.insert(0, d)
     try:
         import trlib as t
@@ -307,4 +308,9 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception as e:      # trlib's TRError (no connection, time-out) as one line, not a traceback
+        if type(e).__name__ != "TRError":
+            raise
+        sys.exit(f"heldtest: {e}")

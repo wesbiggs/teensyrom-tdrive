@@ -1657,5 +1657,12 @@ the host script's rounds against a fake TR. **Not on hardware.**
   up during the serial run (its PIT ISR live). A remote pause does 50-300x the damage of a transfer hold, whatever its length: the pause
   starts by setting `DMA_S_StartAsynch` without waiting and ends by setting `DMA_S_StartDisable` directly (no `CloseDMA`). 904 changes both
   (`HoldC64`/`CloseDMA` with the interrupts masked), so a 904 pause result mixes the two causes; its read/write/peek rates do not.
+* **0.9.1.904 no better** (owner, 2026-12-11): TCP read 59, peek 28, write 53, verify 58, pause 809; serial 233 / 377 / 219 / 254 / 674 (per hold as
+  stock over serial). Mode B over serial: 22 / 16 / 18 / 23 / 399, CPU 0, no `$BFFF`, the same cells. Not the Ethernet interrupt.
+* All 192 distinct addresses logged in seven runs have **A12 = A13 = 1** (pages `$70-$77 $7F $B7 $F0-$F7 $FF`). The counts saturate (a few
+  dozen cells fail, one hit per sweep counts once): 30-50 % differences between runs mean nothing; zero against not zero does.
+* Scope work goes to upstream: `make heldtest-kit` (`tools/make_heldtest_kit.py`) zips HELDTEST, `tools/heldtest.py`, teensyrom-rcp's
+  `trlib.py` and `tests/heldtest-kit/README.md` into `build/heldtest-kit.zip` for others to run; `docs/UPSTREAM-dma-hold-changes-ram.md`
+  has the results, what was ruled out and the next steps (other machines, a scope around one pause, firmware brackets, a per-hold count).
 * Why nobody saw it: upstream's DMA tests read back the page they wrote, at once; the damage is elsewhere and shows later; our earlier
   whole-memory test (DMATEST) and every earlier DMA run were on a C128. The report for upstream: `docs/UPSTREAM-dma-hold-changes-ram.md`.

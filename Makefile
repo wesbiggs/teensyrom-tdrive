@@ -2,7 +2,7 @@
 STOCK ?= /opt/homebrew/Cellar/vice/3.10/share/vice/C64/kernal-901227-03.bin
 
 # util/ is also a directory: without .PHONY `make util` is always "up to date"
-.PHONY: test test-agent test-d64 test-devcfg test-fw test-tdconfig test-tdcopy test-dmatest test-heldtest test-reset test-gate test-banner test-menuprobe test-variants test-hash shot testdisk util
+.PHONY: heldtest-kit test test-agent test-d64 test-devcfg test-fw test-tdconfig test-tdcopy test-dmatest test-heldtest test-reset test-gate test-banner test-menuprobe test-variants test-hash shot testdisk util
 
 # Hardware image: mailbox at IO1 ($DE10, above the SwiftLink ACIA at $DE00-$DE07)
 build/kernal-tr.bin: $(wildcard patches/*.s) tools/build.py
@@ -67,6 +67,9 @@ test-tdcopy: build/libd64.dylib   # TDCOPY (util/tdcopy.s) in py65 against the r
 
 test-dmatest:   # DMATEST (tests/asm/dmatest.s, the TR+ DMA-write check) in py65, the host's writes played by the test (skipped without py65)
 	python3 -I tests/test_dmatest.py
+
+heldtest-kit: testdisk   # build/heldtest-kit.zip: HELDTEST, its host script and trlib.py, for others to run (needs ../teensyrom-rcp or TRLIB_DIR)
+	python3 -I tools/make_heldtest_kit.py
 
 test-heldtest:   # HELDTEST (tests/asm/heldtest.s, RAM safety while the TR+ holds the CPU by DMA; no TDrive) in py65, faults played by the test (skipped without py65)
 	python3 -I tests/test_heldtest.py
