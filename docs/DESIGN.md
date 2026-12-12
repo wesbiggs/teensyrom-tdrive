@@ -1651,5 +1651,11 @@ the host script's rounds against a fake TR. **Not on hardware.**
   `IRQ_ENET` and `IRQ_PIT` first ("keep the bus quiet"). 0.9.1.904 (local branch `exp/dma-quiet-net`): stock with both masked around every
   `PerformDMA`, `HoldC64` and `CloseDMA`, the remote pause on/off through `HoldC64`/`CloseDMA`. Runs to make: stock over USB serial, with and
   without Ethernet started; 904 over TCP.
+* **Stock 0.9.1 over USB serial** (owner, 2026-12-11): more errors in all (read 239, peek 452, write 226, verify 241, pause 657), but serial
+  makes ~15x more rounds in 10 s. **Per hold** it is lower than over TCP, not zero: read 0.017, peek 0.016, write 0.021, verify 0.020 (per hold),
+  pause 3.6 (per pause) against TCP (901, ~stock) 0.097 / 0.089 / 0.108 / 0.090 / 5.2. So it is not the TCP traffic as such. Ethernet was still
+  up during the serial run (its PIT ISR live). A remote pause does 50-300x the damage of a transfer hold, whatever its length: the pause
+  starts by setting `DMA_S_StartAsynch` without waiting and ends by setting `DMA_S_StartDisable` directly (no `CloseDMA`). 904 changes both
+  (`HoldC64`/`CloseDMA` with the interrupts masked), so a 904 pause result mixes the two causes; its read/write/peek rates do not.
 * Why nobody saw it: upstream's DMA tests read back the page they wrote, at once; the damage is elsewhere and shows later; our earlier
   whole-memory test (DMATEST) and every earlier DMA run were on a C128. The report for upstream: `docs/UPSTREAM-dma-hold-changes-ram.md`.
