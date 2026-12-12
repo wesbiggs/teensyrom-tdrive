@@ -64,13 +64,9 @@ edit("Source/Teensy/Teensy.ino",
      "   if (CrashReport) Serial.print(CrashReport);\n",
      "#ifdef Fab04_TDrive\n   TD_TraceBoot();\n#endif\n"
      "   if (CrashReport) Serial.print(CrashReport);\n")
-import re
-base = re.search(r'#define TRVersion\s+"([^"]+)"', open(f"{C}/Common_Defs.h").read()).group(1)
-rev = open(sys.argv[2]).read().strip()                      # firmware/REV: bumped by hand on firmware-affecting commits
-td_version = f"{base}.{rev}" if base.count(".") >= 2 else f"{base}.0.{rev}"   # e.g. 0.9 -> 0.9.0.1 (digits and dots only: the flash tool parses it)
-edit(f"{C}/Common_Defs.h",
-     f'#define TRVersion              "{base}"    //*VERSION*',
-     f'#define TRVersion              "{td_version}"    //*VERSION*  (stock {base} + TDrive rev {rev})')
+# TRVersion stays upstream's (it names upstream's release and the browser's User-Agent). TDrive's version rides on upstream's special-build
+# suffix instead: tools/build_firmware.sh runs build:tr / build:tr-plus with --tag tdrive-<firmware/REV>, so the menu reads
+# "TeensyROM+ v0.9.1-tdrive-81" and the hex is TeensyROM+_0.9.1-tdrive-81_full.hex (docs/DESIGN.md 69). The patch itself carries no REV.
 edit(f"{C}/Common_Defs.h",
      "#define FWFullToken       0x64E2  // Full firmware response\n",
      "#define FWFullToken       0x64E2  // Full firmware response\n"

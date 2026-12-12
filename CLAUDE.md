@@ -15,7 +15,7 @@ Firmware integration and usage: `firmware/README.md`.
 * **Works on hardware (real C64, TR+ with this patch).** `make test` also passes on the host: C unit tests via ctypes against `c1541`, the 6502 patches in VICE through a
   monitor-driven mailbox mock, and the firmware glue compiled as C++ against host stubs. Toolchain for the firmware: `arduino-cli`, `teensy:avr@1.61.0`,
   `CRC32@2.0.1`; do NOT use Teensyduino 1.62.0 (SD read stalls). Build/fit (0.9.0.40 vs stock `fa509421`, TR+ main image; 0.9.0.42 and 0.9.0.43 on `136baa83`, 0.9.0.45 on `6518b966`: the same RAM1): RAM1 variables +13.7 KB (free for locals 66 KB), RAM1 code +1.6 KB (padding 25.4 KB left), flash code +43 KB, RAM2 +7 KB. 0.9.0.53: RAM2 +0 (no TDrive symbol there), RAM1 free for locals 56.8 KB. 0.9.0.72 on `7b8ef116`: RAM1 free for locals 54812, padding 24744.
-  `node tools/build-firmware.mjs --target tr-plus` (in a TeensyROM tree with the patch applied) writes `build/firmware/TeensyROM+_<version>_full.hex`; `--force` to overwrite.
+  `npm run build:tr-plus -- --tag tdrive-<REV>` (in a TeensyROM tree with the patch applied and committed) writes `build/firmware/TeensyROM+_<version>-tdrive-<REV>_full.hex`; `--force` to overwrite. Without `--tag` the build reads as stock.
   On the owner's Mac `ARDUINO_DIRECTORIES_USER=~/code/3p/Arduino` (set in the shell profile; CRC32 lives in its `libraries/`), not the default `~/Documents/Arduino`:
   Documents is iCloud Drive and an evicted `CRC32.h` made builds fail with "Operation timed out". A shell started before the profile change lacks the variable: pass it on the command.
 * **Verified on hardware by the owner (SD and USB):** handler listing and SD/USB detection, mailbox registers, stock and banner KERNAL control (the bring-up banner image showed
@@ -161,6 +161,7 @@ Firmware integration and usage: `firmware/README.md`.
   0.9.0.73: `tdrive-base` rebased on upstream `a1dbf5e3` (`TRVersion` `0.9.0.1`; `tdrive-base` = `shared-disk-image` = `9df749d5`), so our builds are `0.9.0.1.<REV>` (`make_tr_patch.sh` appends `.<REV>` to a version with two or more dots).
   0.9.0.77: `tdrive-base` rebased on upstream `823d92f4` (#106 CloseDMA, #115-#122; `TRVersion` still `0.9.0.1`) = `e6e0df8f`; it now also carries the engine's `.dnp` reading (`d64/d64.c`, `d64/d64.h` copied from it).
   0.9.0.79: `tdrive-base` rebased on upstream `3929f2dd` (= tag `Beta_v0.9.0.2` + a docs commit; #123, #125's bus-wait and `nS_*` retuning; `TRVersion` `0.9.0.2`, so builds are `0.9.0.2.<REV>`) = `0056cc68`; the fork's `main` fast-forwarded to it and the `shared-disk-*` branches re-pointed into the rebased chain (docs/DESIGN.md 67). Patch applies, tree `npm test` (515), fw_host, all three release hexes build, `KernalCheck` disassembly checked (TR+ RAM1 free for locals 54556, padding 23896); **not on hardware**.
+  0.9.0.81: `tdrive-base` rebased on upstream's release tag `Release_v0.9.1` itself (`27c53ace`, not main, which is a docs commit later) = `e165089e`. From the beta only docs, the pin check and `TRVersion` `0.9.1` changed upstream, so the firmware is the 0.9.0.2 beta's apart from the version. Only `tdrive-base` moved; the fork's `main` and the `shared-disk-*` branches (upstream PRs #88-#91) were left alone. From here the REV is upstream's build tag, not part of `TRVersion` (Gotchas, docs/DESIGN.md 69). Patch applies, tree `npm test`, fw_host, `make test`; `build_firmware.sh` runs to the compile with the right tag (no Teensy core in the cloud); **not on hardware**.
   Also inherited: PR 103 (the build masks only priority 32+ in the core's USB `schedule_transfer()`; see Bus timing margin and Remote commands), #98, #92/#99/#100. Firmware builds, `KernalCheck` disassembly checked, fw_host, `make test`, upstream `npm test` (473); **not on hardware**.
 * 0.9.0.73: **DMA builds: a blank screen held the DMA line** (docs/DESIGN.md 62). `isrPHI2` acts on `DMA_S_StartDisable` only in a cycle `fBusSnoop` declines; with `/DMA` held the idle bus reads as a KERNAL read that
   `KernalCheck` claims, so only BA-low cycles (badlines, sprites) let the release through. With the screen blanked and sprites off (q4k) `CloseDMA` gave up after 100 ms: DEVICE NOT PRESENT (0.9.0.52-0.9.0.72).
@@ -336,9 +337,9 @@ build/          generated, git-ignored (kernal images derived from the ROM, libd
 * `make build/kernal-tr.bin STOCK=/path/to/kernal-901227-03.bin` — hardware image (mailbox `$DE10`, window `$DF80`). `build/kernal-tr-nodma.bin`: the same without the DMA LOAD, SAVE and VERIFY requests (upstream's).
   `STOCK` defaults to VICE's bundled ROM under Homebrew. `make build/kernal-banner.bin`, `build/kernal-stock.bin` are bring-up images.
 * `tools/build_firmware.sh tr|tr-plus|tr-plus-dma [outdir] [--install-toolchain]` — release hex: fetches the TeensyROM commit in `firmware/UPSTREAM`, applies
-  `firmware/teensyrom-tdrive.patch`, commits it (clean tree) and runs TeensyROM's `tools/build-firmware.mjs` (node >= 24). `tr`/`tr-plus` are built without DMA LOAD
+  `firmware/teensyrom-tdrive.patch`, commits it (clean tree) and runs TeensyROM's `npm run build:tr` / `build:tr-plus -- --tag tdrive-<REV>` (node >= 24). `tr`/`tr-plus` are built without DMA LOAD
   (the define dropped and `td_kpatch.h` rebuilt with `-D TD_DMA_LOAD=0`: the same tree as `TD_DMA_LOAD=0 make_tr_patch.sh`, checked for 0.9.0.52); `tr-plus-dma` keeps
-  it and stamps the version `<ver>-DMA`. **Update `firmware/UPSTREAM`
+  it and is tagged `tdrive-<REV>-DMA`. It checks the hex is named for its tag (not `-dirty`). **Update `firmware/UPSTREAM`
   whenever the patch is rebased** onto another upstream commit. The plain `tr` hex has only the agent ("TDrive", `TDrive_Agent`, defined outside `Fab04_Features`; nothing of it on hardware yet):
   the KERNAL handlers (`Fab04_TDrive`) sit under `Fab04_Features`, so they are TR+ only.
 * `tools/make_tr_patch.sh /path/to/TeensyROM` — regenerate `firmware/teensyrom-tdrive.patch` after changing `firmware/IOH_TDrive.c`
@@ -358,13 +359,16 @@ The full `make test`, VICE runs included, works in a cloud session; do not skip 
 * **GitHub Actions** (`.github/workflows/test.yml`) runs the same setup and `make test` on every push to `main`/`bleeding-edge` and every pull request,
   plus `make build/kernal-tr.bin` and `make util`. `cloud_setup.sh` uses `sudo` when not root; py65 comes from `actions/setup-python` (`python3 -I` skips the user site).
 * **Releases** (`.github/workflows/artifacts.yml`, "build artifacts"; `release.yml` until 0.9.0.64): publishing a GitHub release builds `tr`, `tr-plus` and `tr-plus-dma` with `tools/build_firmware.sh` and the test files with `tools/make_testdisk.py`, and attaches
-  `TeensyROM_<ver>_full.hex`, `TeensyROM+_<ver>_full.hex`, `TeensyROM+_<ver>-DMA_full.hex`, `tdtest.d64`, `tdbad.d64` and `tdplain.prg`; a tag `v<ver>` must match the built version (bump `firmware/REV` first). It never runs on a push: a manual run (Actions tab) builds them all as artifacts only, e.g. to check the patch still builds before a release.
+  `TeensyROM_<ver>-tdrive-<REV>_full.hex`, `TeensyROM+_<ver>-tdrive-<REV>_full.hex`, `TeensyROM+_<ver>-tdrive-<REV>-DMA_full.hex`, `tdtest.d64`, `tdbad.d64` and `tdplain.prg`; a release tag `v<ver>-tdrive-<REV>` (e.g. `v0.9.1-tdrive-81`) must match the built version (bump `firmware/REV` first). It never runs on a push: a manual run (Actions tab) builds them all as artifacts only, e.g. to check the patch still builds before a release.
 
 ## Gotchas
-* **Firmware version stamp:** our builds are `<stock>.<REV>` (stock 0.9 -> `0.9.0.1`), written into `TRVersion` by `tools/make_tr_patch.sh` from
-  `firmware/REV`. **Bump `firmware/REV` (and regenerate the patch) on any commit that changes firmware behaviour** (`d64/`, `firmware/`, the
-  patch edits). It shows on the C64 menu title, in the hex file name (`TeensyROM+_0.9.0.1_full.hex`, never confused with stock
-  `0.9_full.hex`) and in the flash tool. Keep it digits-and-dots: `tools/lib/trserial.mjs` parses `TeensyROM+? v[\d.]+`.
+* **Firmware version stamp:** `TRVersion` stays upstream's (`0.9.1`). `tools/build_firmware.sh` builds with upstream's special-build tag,
+  `npm run build:tr-plus -- --tag tdrive-<REV>` (`tdrive-<REV>-DMA` for the DMA build), so the C64 banner reads `TeensyROM+ v0.9.1-tdrive-81`
+  and the hex is `TeensyROM+_0.9.1-tdrive-81_full.hex` (since 0.9.0.81; before, `make_tr_patch.sh` wrote `<stock>.<REV>` into `TRVersion`).
+  **Bump `firmware/REV` on any commit that changes firmware behaviour** (`d64/`, `firmware/`, the patch edits, a new upstream base), and
+  regenerate the patch when those change (REV alone no longer changes it). A build without `--tag` reads as stock, and one from a tree
+  with uncommitted edits adds `*` and `-dirty`, so commit first. The tag must fit the 40-column banner (`tools/lib/build-tag.mjs`);
+  upstream's `tools/lib/trserial.mjs` parses `TeensyROM+? v[\w.-]+`.
 * **CHANGELOG with every user-visible change, in the same commit.** Every firmware version (`firmware/REV`) gets its own section,
   `## v0.9.0.<REV>`, newest first, written in the commit that bumps REV; no `Unreleased` section. A change that needs no REV of its own
   (CI, tools, docs, tests) goes into the section of the next version: write that section header early if needed. Entries go under
