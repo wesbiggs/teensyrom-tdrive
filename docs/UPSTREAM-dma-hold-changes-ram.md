@@ -87,7 +87,7 @@ Experimental builds on `Release_v0.9.1`, one change in `isrPHI2` each (a local b
 | 0.9.1.902 | as 901 | only on a cycle with BA high |
 | 0.9.1.903 | as stock | only on a cycle with BA high |
 
-Results: **901 and 902 are no better than stock** (read 87/79, write 93/81, pause 678/925 bytes; stock 69/78/661), so it is not where
+Results: **none is better than stock** (901/902/903: read 87/79/49, write 93/81/52, pause 678/925/969 bytes; stock 69/78/661), so it is not where
 the hold starts or ends against BA.
 
 The next suspect: every hold above came over **TCP**. With Special IO None the Ethernet stack runs from NativeEthernet's 1 ms PIT

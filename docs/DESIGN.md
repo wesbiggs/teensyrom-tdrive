@@ -1644,7 +1644,8 @@ the host script's rounds against a fake TR. **Not on hardware.**
 * Experimental builds on `Release_v0.9.1` (local branch `exp/dma-ba-high` in the TeensyROM checkout, `DMA_EXP_START_BA_HIGH` /
   `DMA_EXP_RELEASE_BA_HIGH` in `ISRs.c`): 0.9.1.901 never starts on a BA-low cycle, 0.9.1.902 also releases only with BA high, 0.9.1.903
   releases only with BA high; hexes in `build/firmware-exp/`. **901 and 902 no better than stock** (owner, 2026-12-11: read 87/79, write 93/81,
-  pause 678/925 against stock's 69/78/661): where a hold starts or ends against BA is not it. 903 not run.
+  pause 678/925 against stock's 69/78/661): where a hold starts or ends against BA is not it. 903 (release only) the same: read 49,
+  peek 31, write 52, verify 40, pause 969.
 * Next lead: every run so far held the C64 over **TCP**. Under Special IO None the Ethernet stack runs from NativeEthernet's 1 ms PIT ISR
   (upstream's own `FnetLoopPollService` comment: ~39 late phi2 interrupts/s), and upstream's `z` serial DMA test and `ExpPortDMA` mask
   `IRQ_ENET` and `IRQ_PIT` first ("keep the bus quiet"). 0.9.1.904 (local branch `exp/dma-quiet-net`): stock with both masked around every
