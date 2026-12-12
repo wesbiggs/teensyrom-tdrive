@@ -58,6 +58,8 @@ The CPU's own checks (a page of stores read back every loop, 16 pushes/pulls and
 They test a different thing, and they test it well: whether a DMA transfer itself lands.
 * `TestDMAPage`, `TestDMAPattern` and the serial `z` sweep (`StatusFunctions.c`) write a page and read **that page** back by DMA,
   right away. The damage here is in bytes the DMA never addresses. A test can only see it if it watches the rest of memory.
+* The `z` sweep and `ExpPortDMA` switch off the Ethernet and PIT interrupts before they start. Remote holds (`trmon`, TCP writes,
+  pause) always run with them on. If 0.9.1.904 is clean, that is the whole difference (see below).
 * The damage shows up later. A changed byte is noticed only when someone reads it: the CPU, seconds later, in a program that happens
   to use it. A test that reads back immediately, and only its own page, has nothing to notice.
 * It is a few dozen bytes per ten seconds of continuous DMA, out of 64 KB, in a handful of cells. In normal use (an occasional remote
@@ -85,8 +87,14 @@ Experimental builds on `Release_v0.9.1`, one change in `isrPHI2` each (a local b
 | 0.9.1.902 | as 901 | only on a cycle with BA high |
 | 0.9.1.903 | as stock | only on a cycle with BA high |
 
-Results: to come. If 901 or 902 is clean with the screen on, that is the fix to propose. If none is, the next step is a scope on
-/DMA, BA, AEC, R/W and /CAS around a hold that starts in a badline.
+Results: **901 and 902 are no better than stock** (read 87/79, write 93/81, pause 678/925 bytes; stock 69/78/661), so it is not where
+the hold starts or ends against BA.
+
+The next suspect: every hold above came over **TCP**. With Special IO None the Ethernet stack runs from NativeEthernet's 1 ms PIT
+interrupt, which `FnetLoopPollService`'s own comment says makes about 39 phi2 interrupts a second late. The `z` DMA test and `ExpPortDMA`
+mask `IRQ_ENET` and `IRQ_PIT` before they start, so they never run in that condition. 0.9.1.904 masks both around every DMA start,
+transfer and release (the remote pause included); the same runs over USB serial, with and without Ethernet started, tell the transport
+apart from the interrupt. Results: to come.
 
 ## To reproduce
 Load `heldtest.prg` from the card (TR menu, stock firmware is fine), answer **A**, then **N** to the blank-screen question (screen on; the REU question comes only under a REU handler); then

@@ -150,7 +150,7 @@ Firmware integration and usage: `firmware/README.md`.
   under Kernal Replace is expected to hang (section 62's bug in upstream's remote pause). The runs to make are a table in DESIGN 69. py65 (`make test-heldtest`).
   **On hardware (owner, 2026-12-11, a real C64, Special IO None, the 0.9.0.1.78 TDrive build):** RAM changes while the C64 is held (reads, writes, pause alike; 1-3 bits of the
   old byte, the same cells each run); clean without DMA. **Stock 0.9.1 the same (board 250425); with the screen blanked nothing**; hold length does not matter (not decay).
-  Suspect: upstream starts/ends holds on BA-low (badline) cycles. Experimental builds 0.9.1.901-903 (`build/firmware-exp/`, local TeensyROM branch `exp/dma-ba-high`) not run yet.
+  Suspect: upstream starts/ends holds on BA-low (badline) cycles. Experimental 0.9.1.901/902 (no hold start/release on BA low) no better; next lead: the Ethernet PIT ISR during TCP-driven holds (upstream's `z` test masks it), 0.9.1.904 masks it (`build/firmware-exp/`, local TeensyROM branch `exp/dma-quiet-net`), not run yet.
   Upstream report draft: `docs/UPSTREAM-dma-hold-changes-ram.md`. Every DMA with the screen on is exposed, the drive's DMA LOAD included.
 * 0.9.0.51: remote commands keep the Ethernet stack polled while they wait for input bytes (`CmdInputPoll()` in `SerUSBIO.ino`, added to `kernal-fnet-poll.patch` and to the
   PR #85 branch, pushed 2026-11-08): with the PIT masked (0.9.0.14 / #85) a wait could not receive the rest of a payload. Builds; fw_host passes. The DMATEST time-outs it was
