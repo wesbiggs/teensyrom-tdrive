@@ -1583,3 +1583,34 @@ a pristine `tdrive-base`, the tree's `npm test` (515 pass), `tests/fw_host` and 
 `tr-plus` and `tr-plus-dma` as far as the compile (`TeensyROM v0.9.1-tdrive-81`, `TeensyROM+ v0.9.1-tdrive-81`,
 `TeensyROM+ v0.9.1-tdrive-81-DMA`, a clean tree), where the cloud session stops without the Teensy core. Not on hardware: the bus
 timing is 0.9.0.79's, so `BUSTEST` (TDSUITE `11`) on a C128 in C64 mode is still the first hardware check.
+
+## 70. Engine fixes from the upstream review of #88; built on TeensyROM main (0.9.0.82; host tests; not on hardware)
+
+Upstream reviewed the shared engine (TeensyROM PR #88, `shared-disk-engine`) on 2026-12-15 against main `349f0e57` and asked for three
+changes; the fork's `shared-disk-*` branches (#88-#91 and `shared-disk-image`) were rebased onto that main and carry them, and
+`tdrive-base` is `shared-disk-image` plus the `.dnp` commit again. Upstream squash-merged #88 as `0fafe591` (the same tree as
+`shared-disk-engine`'s `fffa7e43`), followed by `999389e5` (docs: contributors' commits carry no AI attribution), so the rest was moved
+with `git rebase --onto upstream/main fffa7e43 --update-refs`, dropping the `Co-Authored-By`/`Claude-Session` trailers from the upstream-bound
+commits on the way (`shared-disk-image` = `b5c8f78d`, `tdrive-base` = `34fb665f`).
+`d64/d64.c` and `d64/d64.h` are copied back from it, byte for byte.
+
+* **Scratch on a 40-track D64.** `free_chain()` stopped with `D64_E_IO` at the first block on tracks 36-40 (`free_sector()` refuses tracks
+  past the BAM's 35) after freeing the blocks before it, and `d64_scratch_entry()` then left the directory entry: a listed file with
+  blocks marked free. It now skips those blocks, as `vbam_use()` does for `V`; `d64_block_free()` still refuses them, matching
+  `d64_block_alloc()`. TDrive never allocates there, so only a file written by another tool reaches it.
+* **A dead write handle.** `abort_write()` (after a failed `d64_write()` or `d64_close_write()`) now sets `dir_t` to 0 (the directory
+  is never on track 0), and both functions refuse such a handle with `D64_E_IO` without writing. Before, a close after a failed write
+  re-created a plain save's entry over freed blocks, freed the chain a second time (cross-linking any file saved meanwhile into those
+  blocks), or, for `@:` on a nearly full disk, scratched the original. `tdrive.c` already set the channel's mode to 0 before
+  `chan_close()` after a write error (the `TD_CIOUT` case), so the drive's own SAVE never closed a dead handle; `concat_into()` closes
+  only live handles.
+* **`spt35()`** reads an explicit 41-entry `D64_FLASH` table. The review measured its range tests as a 40-byte DTCM table; in the tree's
+  own TR+ build of `shared-disk-image` RAM1 is the same with and without the change (variables 223268), and flash grows by 36 bytes.
+
+The tree's harness has a case for each (`scratch40`, `writefail new|replace|reuse`). Upstream main since the 0.9.1 tag (section 69)
+adds port-test serial output (`StatusFunctions.c`, `SerUSBIO.ino`), debug-build timing commands and docs; `TRVersion` stays `0.9.1`.
+The regenerated patch differs from 0.9.0.81's only in index lines and the hunk offsets in those two files.
+
+Tested: the patch from and onto a pristine `tdrive-base`, the patched tree's `npm test` (519 pass), `make test` (`tests/fw_host` as a
+non-root user; as root its read-only-image case fails, root being able to write the file), and the tree's own `build:tr` and
+`build:tr-plus` with `--tag tdrive-82` (TR+ main image: RAM1 free for local variables 54556, padding 23768). Not on hardware.

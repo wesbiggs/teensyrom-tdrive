@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.9.0.82
+
+### Fixed
+- **Scratching a file that reaches tracks 36-40 of a 40-track D64 removes it.** The BAM of a 40-track image covers tracks 1-35 only,
+  and the engine stopped freeing at the first block past track 35: the file stayed in the directory with its earlier blocks marked
+  free, so the next save could overwrite it. Such blocks are now skipped, as the BAM rebuild (`V`) already did. Files written by
+  TDrive never reach those tracks; one written by another tool or DOS can. Host test; **not on hardware**. `docs/DESIGN.md` section 70.
+- **The engine refuses a write or close on a file whose write already failed.** It used to accept them, so a caller that closed after
+  a write error re-created a plain save's entry over freed blocks, and an `@:` replace on a nearly full disk lost the original. The
+  drive itself already dropped the channel after a write error, so TDrive's own SAVE behaved before too; the fix is for the engine's
+  other users in the TeensyROM tree. Host tests; **not on hardware**. `docs/DESIGN.md` section 70.
+
+### Changed
+- **Built on TeensyROM main** (`999389e`: the 0.9.1 tag plus port-test serial output, debug-build timing commands, docs, and the
+  shared engine itself, merged as PR #88), because the `shared-disk-*` series now builds on it. `TRVersion` is still `0.9.1`.
+  `docs/DESIGN.md` section 70.
+
 ## v0.9.0.81
 
 ### Changed

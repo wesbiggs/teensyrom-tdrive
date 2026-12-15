@@ -5,11 +5,14 @@
 /* sectors per track of a 1541 (also each side of a 1571) */
 VD_COLD static int spt35(uint8_t t)
 {
-    if (t >= 1 && t <= 17)  return 21;
-    if (t >= 18 && t <= 24) return 19;
-    if (t >= 25 && t <= 30) return 18;
-    if (t >= 31 && t <= 40) return 17;
-    return 0;
+    static const uint8_t n[41] D64_FLASH = {
+        0,
+        21, 21, 21, 21, 21, 21, 21, 21, 21, 21, 21, 21, 21, 21, 21, 21, 21,
+        19, 19, 19, 19, 19, 19, 19,
+        18, 18, 18, 18, 18, 18,
+        17, 17, 17, 17, 17, 17, 17, 17, 17, 17,
+    };
+    return t >= 1 && t <= 40 ? n[t] : 0;
 }
 
 VD_COLD static int spt(const d64_t *d, uint8_t t)
@@ -610,7 +613,7 @@ VD_COLD static int free_chain(d64_t *d, uint8_t t, uint8_t s)
         int r = rd(d, t, s, b);
         if (r) break;                       /* broken chain: free what we can */
         uint8_t nt = b[0], ns = b[1];
-        if ((r = free_sector(d, t, s))) return r;
+        if (t <= bam_tracks(d) && (r = free_sector(d, t, s))) return r;   /* 40-track images: tracks 36-40 are not in the BAM */
         t = nt; s = ns;
     }
     return 0;
@@ -745,31 +748,34 @@ VD_COLD static void abort_write(d64_t *d, d64_wfile_t *w)
 {   /* free exactly the sectors we allocated, then drop the directory entry (an append: put the old file back instead) */
     uint8_t t = w->first_t, s = w->first_s, b[D64_SECTOR];
     if (w->app_t) {
-        if (rd(d, w->app_t, w->app_s, b)) return;
-        t = b[0]; s = b[1];                                      /* sectors added since the append began; the last one is cur, not yet written */
-        for (int i = w->app_blocks; i < w->blocks && t; i++) {
-            uint8_t nt = 0, ns = 0, c[D64_SECTOR];
-            if (i + 1 < w->blocks && rd(d, t, s, c) == 0) { nt = c[0]; ns = c[1]; }
+        if (rd(d, w->app_t, w->app_s, b) == 0) {
+            t = b[0]; s = b[1];                                  /* sectors added since the append began; the last one is cur, not yet written */
+            for (int i = w->app_blocks; i < w->blocks && t; i++) {
+                uint8_t nt = 0, ns = 0, c[D64_SECTOR];
+                if (i + 1 < w->blocks && rd(d, t, s, c) == 0) { nt = c[0]; ns = c[1]; }
+                free_sector(d, t, s);
+                t = nt; s = ns;
+            }
+            b[0] = 0; b[1] = w->app_end;
+            wr(d, w->app_t, w->app_s, b);
+            dir_update(d, w->dir_t, w->dir_s, w->dir_slot, NULL, w->app_type, w->app_blocks);
+        }
+    } else {
+        for (int i = 0; i < w->blocks; i++) {
+            uint8_t nt = 0, ns = 0;
+            if (i + 1 < w->blocks && rd(d, t, s, b) == 0) { nt = b[0]; ns = b[1]; }
             free_sector(d, t, s);
+            if (!nt) break;
             t = nt; s = ns;
         }
-        b[0] = 0; b[1] = w->app_end;
-        wr(d, w->app_t, w->app_s, b);
-        dir_update(d, w->dir_t, w->dir_s, w->dir_slot, NULL, w->app_type, w->app_blocks);
-        return;
+        dir_update(d, w->dir_t, w->dir_s, w->dir_slot, NULL, 0, -1);
     }
-    for (int i = 0; i < w->blocks; i++) {
-        uint8_t nt = 0, ns = 0;
-        if (i + 1 < w->blocks && rd(d, t, s, b) == 0) { nt = b[0]; ns = b[1]; }
-        free_sector(d, t, s);
-        if (!nt) break;
-        t = nt; s = ns;
-    }
-    dir_update(d, w->dir_t, w->dir_s, w->dir_slot, NULL, 0, -1);
+    w->dir_t = 0;                                                /* a dead handle: the directory is never on track 0 */
 }
 
 VD_COLD int d64_write(d64_t *d, d64_wfile_t *w, const uint8_t *data, size_t n)
 {
+    if (!w->dir_t) return D64_E_IO;
     for (size_t i = 0; i < n; i++) {
         if (w->pos == D64_SECTOR) {
             uint8_t nt = w->cur_t, ns = w->cur_s;
@@ -791,6 +797,7 @@ VD_COLD int d64_write(d64_t *d, d64_wfile_t *w, const uint8_t *data, size_t n)
 
 VD_COLD int d64_close_write(d64_t *d, d64_wfile_t *w)
 {
+    if (!w->dir_t) return D64_E_IO;
     w->buf[0] = 0; w->buf[1] = (uint8_t)(w->pos - 1);   /* index of last used byte */
     int r = wr(d, w->cur_t, w->cur_s, w->buf);
     if (!r) r = dir_update(d, w->dir_t, w->dir_s, w->dir_slot, NULL, 0x80 | w->type, w->blocks);

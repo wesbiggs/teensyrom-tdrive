@@ -5343,7 +5343,7 @@ index 0000000..b56c1a3
 +   PollingHndlr_TDrive();
 +}
 diff --git a/Source/Teensy/MinimalBoot/Common/IO_Handlers/StatusFunctions.c b/Source/Teensy/MinimalBoot/Common/IO_Handlers/StatusFunctions.c
-index 7c241bd..6a9a93a 100644
+index de56f6d..4a727eb 100644
 --- a/Source/Teensy/MinimalBoot/Common/IO_Handlers/StatusFunctions.c
 +++ b/Source/Teensy/MinimalBoot/Common/IO_Handlers/StatusFunctions.c
 @@ -597,6 +597,14 @@ FLASHMEM void HotKeySetLaunch()
@@ -8082,10 +8082,10 @@ index 0000000..3adc6f6
 +#endif
 +#endif
 diff --git a/Source/Teensy/SerUSBIO.ino b/Source/Teensy/SerUSBIO.ino
-index f6608cf..9ab50ff 100644
+index 9352d9c..9220ab5 100644
 --- a/Source/Teensy/SerUSBIO.ino
 +++ b/Source/Teensy/SerUSBIO.ino
-@@ -662,6 +662,12 @@ FLASHMEM void ProcessCommand()
+@@ -667,6 +667,12 @@ FLASHMEM void ProcessCommand()
        case FWCheckToken: //Check firmware type
           SendU16(FWFullToken);
           return;   
@@ -8098,7 +8098,7 @@ index f6608cf..9ab50ff 100644
     }
  
  
-@@ -671,6 +677,21 @@ FLASHMEM void ProcessCommand()
+@@ -676,6 +682,21 @@ FLASHMEM void ProcessCommand()
         TokenVal == GetDirectoryToken || TokenVal == GetDirNDJSONToken ||
         TokenVal == SendFileToken     || TokenVal == PostFileToken     ||
         TokenVal == CopyFileToken     || TokenVal == DeleteFileToken);
@@ -8120,7 +8120,7 @@ index f6608cf..9ab50ff 100644
  
     if (CurrentIOHandler != IOH_TeensyROM && !ASIDAllowed)
     {
-@@ -880,6 +901,82 @@ FLASHMEM void LaunchFile()
+@@ -888,6 +909,82 @@ FLASHMEM void LaunchFile()
     }
  }
  
