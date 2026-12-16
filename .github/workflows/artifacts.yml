@@ -1,5 +1,5 @@
 # Build artifacts: everything a release ships, attached to the GitHub release when one is published.
-# Firmware: three hex files with tools/build_firmware.sh (the TeensyROM commit in firmware/UPSTREAM + firmware/teensyrom-tdrive.patch,
+# Firmware: three hex files with tools/build_firmware.sh (the commit of the fork's tdrive branch in firmware/UPSTREAM,
 # TeensyROM's own build script):
 #   tr           TeensyROM_<ver>-tdrive-<REV>_full.hex        plain TR, without DMA LOAD
 #   tr-plus      TeensyROM+_<ver>-tdrive-<REV>_full.hex       TR+, without DMA LOAD (the TD_DMA_LOAD=0 build, docs/DESIGN.md 49)

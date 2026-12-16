@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """VICE-side mock of the TR+ virtual-drive mailbox (RAM at MBX, see Makefile).
 
-The drive itself is the real C code (d64/tdrive.c via ctypes); only the mailbox
+The drive itself is the real C code (tdrive/tdrive.c via ctypes); only the mailbox
 transport is faked here.
 
 Drives x64sc through its binary monitor: a store-checkpoint on MBX+0 (CMD)
@@ -13,7 +13,7 @@ usage: tdrive_mock.py KERNAL.bin [basic|scan|variant]
   basic    the whole feature test, no physical drives (the SD drive ends up as device 8 after the start-up scan)
   scan     physical 1541s at 8 and 10: the SD and USB drives must end up at 9 and 11
   agent    the plain-TeensyROM build (docs/DESIGN.md 52, 53) on the stock KERNAL: the agent (vector/tdagent.s) served from GeoRAM's
-           page at $DE00 (the stand-in for the Teensy's IO1 page), all logic in d64/tdrive_vec.c (VVec); SYS to its INSTALL entry
+           page at $DE00 (the stand-in for the Teensy's IO1 page), all logic in tdrive/tdrive_vec.c (VVec); SYS to its INSTALL entry
   agentscan  the same with physical 1541s at 8 and 10: chaining to the real drives, copies between a real drive and ours
   agent128 the agent on a C128 in 128 mode (docs/DESIGN.md 56): x128 with its own ROMs (BASIC 7.0), the agent in GeoRAM as above,
            the mailbox in RAM at $3F00 / $3F80 (below $4000: RAM in the system bank) and mirrored into both RAM banks, since the
@@ -26,7 +26,7 @@ MBX = 0xC800
 WIN = 0xCA00                      # IO2 window (RAM here)
 CMD, ARG, DATA, STAT, ST, LEN, DEV0, DEV1 = (MBX + i for i in range(8))
 (C_LISTEN, C_TALK, C_SECOND, C_TKSA, C_CIOUT, C_ACPTR, C_UNLSN, C_UNTLK) = range(1, 9)
-NOT_MINE = 0xA5                   # STAT answer tokens (see d64/tdrive_io.h)
+NOT_MINE = 0xA5                   # STAT answer tokens (see tdrive/tdrive_io.h)
 ANSWERED = 0x5A
 
 # ---- drive backed by libd64 ------------------------------------------------
@@ -150,7 +150,7 @@ def main(kernal, scenario="basic", vecprg=None):
         drives = ["-drive8type", "1541", "-drive8truedrive", "-drive9type", "0", "-drive10type", "1541", "-drive10truedrive", "-drive11type", "0",
                   "-8", str(workdir / "real8.d64"), "-10", str(workdir / "real10.d64")]
         if c128: drives = ["-drive8type", "1541", "-drive8truedrive", "-drive9type", "0", "-drive10type", "0", "-8", str(workdir / "real8.d64")]
-    # the banner bytes as TD_BannerUnits (firmware/IOH_TDrive.c) writes them into the served image: SD automatic, USB automatic
+    # the banner bytes as TD_BannerUnits (IOH_TDrive.c) writes them into the served image: SD automatic, USB automatic
     # in `scan` (a stick is attached there) and absent in `basic`
     if not c128:
         kimg = bytearray(pathlib.Path(kernal).read_bytes())
@@ -797,7 +797,7 @@ def main(kernal, scenario="basic", vecprg=None):
         shutil.rmtree(workdir, ignore_errors=True)
 
 def agent_tests(m, run, check, service, log, disk, big, workdir, vec, real):
-    """The plain-TeensyROM build on the stock KERNAL: vector/tdagent.s in GeoRAM, the logic in d64/tdrive_vec.c. `real` is set in
+    """The plain-TeensyROM build on the stock KERNAL: vector/tdagent.s in GeoRAM, the logic in tdrive/tdrive_vec.c. `real` is set in
     agentscan (true-drive 1541s at 8 and 10)."""
     res = {"ok": True}
     def chk(label, cond):

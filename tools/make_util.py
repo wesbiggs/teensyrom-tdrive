@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Build build/util/tdcopy.prg from util/tdcopy.s (ca65) and "build/util/TDrive Config.prg" from util/tdconfig.asm (ACME 0.97, the
-assembler of the TeensyROM menu programs: tools/make_tr_patch.sh puts the same file into the TeensyROM tree). Both all machine code, loading
+"""Build build/util/tdcopy.prg from util/tdcopy.s (ca65) and "build/util/TDrive Config.prg" from the TeensyROM tree's
+Source/C64/TDriveConfig/tdconfig.asm (ACME 0.97, the assembler of the menu programs; the tree is tools/trtree.py's). Both all machine code, loading
 at $0801 with a BASIC SYS stub; their tables are BSS, not in the PRG: from $2800 for TDCOPY, $2200 for TDrive Config.
 
 usage: make_util.py [OUTDIR]       (needs ca65/ld65 and acme)
@@ -9,6 +9,8 @@ build(outdir) returns the path of the TDCOPY PRG (also used by make_testdisk.py 
 import pathlib, subprocess, sys
 
 root = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(root / "tools"))
+from trtree import tr
 
 def _asm(out, name, bss_size, prg_name=None, bss=0x2000, defs=()):
     out = pathlib.Path(out); out.mkdir(parents=True, exist_ok=True)
@@ -34,7 +36,7 @@ def build(out, mock=False):
 def build_config(out):
     out = pathlib.Path(out); out.mkdir(parents=True, exist_ok=True)
     prg = out / "TDrive Config.prg"
-    subprocess.run(["acme", "-f", "cbm", "-o", str(prg), str(root / "util" / "tdconfig.asm")], check=True)
+    subprocess.run(["acme", "-f", "cbm", "-o", str(prg), str(tr() / "Source/C64/TDriveConfig/tdconfig.asm")], check=True)
     return prg
 
 if __name__ == "__main__":

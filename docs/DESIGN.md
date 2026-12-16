@@ -1614,3 +1614,26 @@ The regenerated patch differs from 0.9.0.81's only in index lines and the hunk o
 Tested: the patch from and onto a pristine `tdrive-base`, the patched tree's `npm test` (519 pass), `make test` (`tests/fw_host` as a
 non-root user; as root its read-only-image case fails, root being able to write the file), and the tree's own `build:tr` and
 `build:tr-plus` with `--tag tdrive-82` (TR+ main image: RAM1 free for local variables 54556, padding 23768). Not on hardware.
+
+## 71. The `tdrive` branch is the firmware's only copy (0.9.0.82; build and test layout only)
+
+Until now this repository kept the firmware's sources (`d64/tdrive*`, `firmware/IOH_TDrive*.c`, `util/tdconfig.asm`, the menu's
+probe, the remote dispatcher, the tree tests and doc text) and `tools/make_tr_patch.sh` turned them into `firmware/teensyrom-tdrive.patch`,
+which `tools/build_firmware.sh` applied to `tdrive-base`. The patched tree was already pushed as the fork's `tdrive` branch, so every
+change existed twice and had to be carried both ways. Now the `tdrive` branch of wesbiggs/TeensyROM is the source: the patch, its
+generator and every copied file are gone, and `firmware/UPSTREAM` names the `tdrive` commit (and the repository) the tests and releases use.
+
+* **The tests read the tree.** `make` resolves the tree as `TR` (a checkout, used as it stands) or, by default, fetches the
+  `firmware/UPSTREAM` commit shallow into `build/teensyrom` (`tools/tr_tree.sh`; `build/tr.stamp` changes only when the tree's commit
+  does, so nothing rebuilds needlessly). `libd64`, `devcfg`, `fw_host`, `variants_vice.py`, `menuprobe_vice.py` and TDrive Config's
+  PRG (`tools/make_util.py`) take their sources from it (`tools/trtree.py` for the Python side).
+* **What stays here** is what the firmware embeds as generated data and the tests: the KERNAL patches (`patches/`, ca65) and the agent
+  (`vector/`), with their generators. `make tr-headers TR=<checkout>` writes `td_kpatch.h` and `td_agent.h` into the tree, to commit on
+  the branch, and `make test-tr-headers` (part of `make test`) fails when the tree's copies differ from what this repository builds.
+  `fw_host` no longer regenerates the headers, so its KERNAL comparison checks the committed table.
+* **Releases** (`tools/build_firmware.sh`) fetch the commit and build it; `tr`/`tr-plus` still take out `Fab04_TDriveDMALoad` and
+  rebuild `td_kpatch.h` with `TD_DMA_LOAD=0`, committed in the scratch tree so the tag does not read `-dirty`.
+
+The branch commit that goes with this (`fff15d22`) changes only comments and docs that pointed at the patch; the firmware and the C64
+headers are byte-identical to the 0.9.0.82 patch's, so REV stays 82. Tested: `make test` against the branch checkout and against the
+fetched tree. Not on hardware (nothing that runs changed).

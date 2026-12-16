@@ -9,7 +9,7 @@ segment is linked at that address and copied over the stock image.
 Stock ROM bytes are never stored in this repo.
 
 --table writes the segments as a C header instead (TD_KernalPatch[]: runs of address hi, lo, length hi, lo, bytes; a zero length
-ends it), for the firmware to patch the C64's own KERNAL in memory (firmware/IOH_TDrive.c, TD_KernalPatchApply). No stock ROM is
+ends it), for the firmware to patch the C64's own KERNAL in memory (IOH_TDrive.c, TD_KernalPatchApply). No stock ROM is
 read: the runs are our bytes only.
 """
 import pathlib, re, subprocess, sys, tempfile

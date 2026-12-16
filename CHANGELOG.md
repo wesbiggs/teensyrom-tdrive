@@ -17,6 +17,12 @@
   shared engine itself, merged as PR #88), because the `shared-disk-*` series now builds on it. `TRVersion` is still `0.9.1`.
   `docs/DESIGN.md` section 70.
 
+### Build
+- **The firmware's source is now the `tdrive` branch of wesbiggs/TeensyROM**, not a patch kept here. `firmware/teensyrom-tdrive.patch`,
+  `tools/make_tr_patch.sh` and the copies of the drive, glue, TDrive Config and menu sources are gone; the tests read them from that branch
+  (fetched at the commit in `firmware/UPSTREAM`, or `make TR=<checkout>`), and the release builds it as it is. The firmware is unchanged.
+  `docs/DESIGN.md` section 71.
+
 ## v0.9.0.81
 
 ### Changed

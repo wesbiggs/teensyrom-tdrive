@@ -8,14 +8,14 @@ real IEC code, so physical drives keep working. LOAD/SAVE have block-transfer fa
 second, the first free numbers from 8 up: the KERNAL probes the real bus on the first disk access of a run) or fixed from BASIC with
 `OPEN15,8,15,"U0>"+CHR$(n)` (kept in EEPROM, `CHR$(0)` = automatic, no reflash). Names and `CD` take paths: `LOAD"$/GAMES/G.D64",8`.
 
-Full design and per-milestone notes: `docs/DESIGN.md` (sections 1-60, in order of construction).
+Full design and per-milestone notes: `docs/DESIGN.md` (sections in order of construction).
 Firmware integration and usage: `firmware/README.md`.
 
 ## Status (read this first)
-* **Works on hardware (real C64, TR+ with this patch).** `make test` also passes on the host: C unit tests via ctypes against `c1541`, the 6502 patches in VICE through a
+* **Works on hardware (real C64, TR+ with this firmware).** `make test` also passes on the host: C unit tests via ctypes against `c1541`, the 6502 patches in VICE through a
   monitor-driven mailbox mock, and the firmware glue compiled as C++ against host stubs. Toolchain for the firmware: `arduino-cli`, `teensy:avr@1.61.0`,
   `CRC32@2.0.1`; do NOT use Teensyduino 1.62.0 (SD read stalls). Build/fit (0.9.0.40 vs stock `fa509421`, TR+ main image; 0.9.0.42 and 0.9.0.43 on `136baa83`, 0.9.0.45 on `6518b966`: the same RAM1): RAM1 variables +13.7 KB (free for locals 66 KB), RAM1 code +1.6 KB (padding 25.4 KB left), flash code +43 KB, RAM2 +7 KB. 0.9.0.53: RAM2 +0 (no TDrive symbol there), RAM1 free for locals 56.8 KB. 0.9.0.72 on `7b8ef116`: RAM1 free for locals 54812, padding 24744.
-  `npm run build:tr-plus -- --tag tdrive-<REV>` (in a TeensyROM tree with the patch applied and committed) writes `build/firmware/TeensyROM+_<version>-tdrive-<REV>_full.hex`; `--force` to overwrite. Without `--tag` the build reads as stock.
+  `npm run build:tr-plus -- --tag tdrive-<REV>` (in a checkout of the fork's `tdrive` branch, committed) writes `build/firmware/TeensyROM+_<version>-tdrive-<REV>_full.hex`; `--force` to overwrite. Without `--tag` the build reads as stock.
   On the owner's Mac `ARDUINO_DIRECTORIES_USER=~/code/3p/Arduino` (set in the shell profile; CRC32 lives in its `libraries/`), not the default `~/Documents/Arduino`:
   Documents is iCloud Drive and an evicted `CRC32.h` made builds fail with "Operation timed out". A shell started before the profile change lacks the variable: pass it on the command.
 * **Verified on hardware by the owner (SD and USB):** handler listing and SD/USB detection, mailbox registers, stock and banner KERNAL control (the bring-up banner image showed
@@ -36,12 +36,12 @@ Firmware integration and usage: `firmware/README.md`.
   Taps on the TR+ Alt button (setting "None" only) cycle `/tdrive-config.txt` (SD: one tap, USB: two taps within 1 s); border flash by DMA (`TD_BorderDMA()`) under every handler, the agent included (0.9.0.70; 0.9.0.66-0.9.0.69 through `irq_border` and the `BORDER` register `$DE18`; docs/DESIGN.md 60), every step traced (serial and CrashReport breadcrumbs).
 * **TDrive Config.prg (0.9.0.18; machine code since, `util/tdconfig.asm` (ACME since 0.9.0.78, ca65 `util/tdconfig.s` before; docs/DESIGN.md 66), docs/DESIGN.md 23): works on hardware (owner, 2026-10-30, the 0.9.0.35 build from the TR menu); not run in VICE;** host-tested in `tests/test_tdconfig.py` (the real PRG in py65, `tests/c64_sim.py`
   answering its KERNAL calls, against a drive model), plus the new `"!CONFIG"` / `"!STATE"` host text channels in `tests/test_vio.py` and `tests/fw_host`.
-  Since 0.9.0.35: in the TR menu's Utilities (Teensy memory, `tdconfig.prg.h`, built by the tree's `build-c64.mjs` from the copy of `util/tdconfig.asm` that `make_tr_patch.sh` puts in `Source/C64/TDriveConfig/`), the lower-case character set (`PS` swaps letter case at assembly time; `CMDS` strings for the drive are not swapped: keep it that way),
+  Since 0.9.0.35: in the TR menu's Utilities (Teensy memory, `tdconfig.prg.h`, built by the tree's `build-c64.mjs` from `Source/C64/TDriveConfig/tdconfig.asm` on the `tdrive` branch; `util/tdconfig.asm` here until 0.9.0.82), the lower-case character set (`PS` swaps letter case at assembly time; `CMDS` strings for the drive are not swapped: keep it that way),
   `Q` = back to the TR menu (`VIO_MENU`), no bus access of its own at start (the menu's probe settled the numbers).
   0.9.0.40: the TR menu's colour theme and look (reverse banner, keys in reverse option colour): the colours come as a third `!STATE` line (7 hex digits from `IO1[rwRegColorRefStart..]`;
   the menu's defaults without it). py65 and `tests/fw_host` tests; **not on hardware yet**.
-* **0.9.0.35: the TR menu probes the bus before every TDrive launch (docs/DESIGN.md 37): host tests and the 6502 routine in VICE with true-drive 1541s (`make test-menuprobe`); works on hardware (owner, 2026-10-30).** `firmware/tdrive_probe.asm` is inserted into
-  `MainMenu.asm` by `make_tr_patch.sh`, which also rebuilds `TeensyROMC64.h` with the TR's `tools/build-c64.mjs` (needs `acme` 0.97 and `node`). No new menu registers: the PreStart handshake is reused (`rwRegScratch`, `TDrive_ProbeStep()` first in `KERNALPreStart()`); `fBusSnoop` is
+* **0.9.0.35: the TR menu probes the bus before every TDrive launch (docs/DESIGN.md 37): host tests and the 6502 routine in VICE with true-drive 1541s (`make test-menuprobe`); works on hardware (owner, 2026-10-30).** The routine is `TDriveProbe` in the branch's
+  `MainMenu.asm` (`firmware/tdrive_probe.asm` here until 0.9.0.82; the TR's `tools/build-c64.mjs` rebuilds `TeensyROMC64.h`, needs `acme` 0.97 and `node`). No new menu registers: the PreStart handshake is reused (`rwRegScratch`, `TDrive_ProbeStep()` first in `KERNALPreStart()`); `fBusSnoop` is
   held back while the probe runs. Also `VIO_MENU` (mailbox command 16): back to the TR menu.
 * **Bus scan time on the first access:** no noticeable delay on hardware (owner, 2026-10-30).
 * **`TDSUITE` on hardware (owner, 2026-11-01, real C64, 0.9.0.42): all checks pass on the SD and the USB unit** (sections `1`-`9`: `N:` of D64/D71/D81, the 43 image checks on each
@@ -67,7 +67,7 @@ Firmware integration and usage: `firmware/README.md`.
   abort on a failed block (see Gotchas). (4) `FILE_WRITE` creates missing files on SD/USB: always probe with `FILE_READ` first.
   (5) `npm run flash` needs the Teensy program button (the TR exposes no soft reboot); copying the `.hex` to the card and pressing
   RETURN on it in the TR menu is easier. (6) The TeensyROM checkout may hold the owner's own edits (`TeensyROM.h`, `old*.hex`): never
-  `git stash -u`/`clean` it; restore only the patch-owned files and re-apply `firmware/teensyrom-tdrive.patch`.
+  `git stash -u`/`clean` it; build and test from a clean checkout of the `tdrive` branch (a worktree), or let `make` fetch its own (`build/teensyrom`).
 * **Kernal Replace fixes (not TDrive bugs; any Kernal Replace image was affected):** (1) *Quest for the King* (`../q4k/dist/q4k.prg`) failed at random: the game keeps
   its map in the RAM under the I/O area and the KERNAL and switches `$01` to `$34` all the time, and `KernalCheck` disturbed RAM reads there (`VAULTTEST`, tests/asm/vaulttest.s;
   docs/UPSTREAM-kernal-replace-ram-under-rom.md). Fixed in 0.9.0.13 (`firmware/kernalreplace-fixes.patch`: no `/GAME` assert when HIRAM is known to be RAM; the image is served from a DTCM copy).
@@ -176,8 +176,8 @@ Firmware integration and usage: `firmware/README.md`.
 * 0.9.0.52: **DMA LOAD** (docs/DESIGN.md 49): the KERNAL's LOAD loop sends `VIO_FLOAD_DMA` (17) with the address in ARG/LEN; the Teensy writes up to 2 KB (`TD_DmaPart`) into RAM by
   DMA and the new end into `$AE/$AF`, or answers a window block where DMA is not used (below `$0200`, `$D000-$DFFF`). A failed DMA: DEVICE NOT PRESENT. VERIFY / SAVE unchanged.
   `test_vio`, `fw_host`, VICE `basic` with DMA on (monitor writes); **on hardware (owner, 2026-11-08, C128 in C64 mode): a 48 KB LOAD in 13-14 jiffies against 85 on 0.9.0.51** (about 6-8x); `LOADTEST` (under BASIC and across `$D000`) passes on the build then numbered 0.9.0.57-DMA, now 0.9.0.59 without DMA SAVE (owner, 2026-11-10, C128: 2 and 6 jiffies; one unexplained error 4 on the first run from the TR menu, not reproduced); on a C64 (owner, 2026-12-09, 0.9.0.73-DMA and 0.9.0.79-DMA) LOADTEST failed (`$BFFF` changed), fixed in 0.9.0.80 (below), which works on a C64 (owner, 2026-12-10); still open: CCGMS with DMA LOAD. Rebuild `kernal-tr.bin`; an older firmware fails every LOAD with this KERNAL.
-  Compiled in only with `Fab04_TDriveDMALoad` (defined by `make_tr_patch.sh`; without it: window blocks). The KERNAL's request is `TD_DMA_LOAD` in `patches/tdrive.s` (0 = the 0.9.0.51 loop, byte-identical).
-  **Keep both out of upstream TeensyROM PRs** (Travis: no DMA in the first TDrive firmware): `TD_DMA_LOAD=0 tools/make_tr_patch.sh <tree>` writes `build/teensyrom-tdrive-nodma.patch` without either.
+  Compiled in only with `Fab04_TDriveDMALoad` (defined on the `tdrive` branch; without it: window blocks). The KERNAL's request is `TD_DMA_LOAD` in `patches/tdrive.s` (0 = the 0.9.0.51 loop, byte-identical).
+  **Keep both out of upstream TeensyROM PRs** (Travis: no DMA in the first TDrive firmware): `tools/build_firmware.sh tr-plus` builds the tree without either (the define taken out, `td_kpatch.h` rebuilt with `-D TD_DMA_LOAD=0`).
 * 0.9.0.57: **DMA SAVE and VERIFY** (docs/DESIGN.md 51). SAVE: the loop sends `VIO_FSAVE_DMA` (18) first; the Teensy
   DMA-reads `$AC-$AF`, then up to 2 KB from `$AC`, writes the new `$AC/$AD` and appends to the file (DATA 0 = ask again, DATA 1 / not mine = the window block as before).
   VERIFY: `fl_hook` opens with `VIO_FVERIFY_OPEN` (19), taken only with DMA reads and the whole file in `$0200-$CFFF` (`vio_dma_rd_ok`; the length by a read-through, SA from `$A4`, `$C3/$C4`),
@@ -186,19 +186,19 @@ Firmware integration and usage: `firmware/README.md`.
   read-only `S:` check fails and stops the run, before this change too), VICE `basic` (monitor reads). **Not on hardware**: DMA reads of a running program are the open risk (remote-read note below).
 * **Plain TeensyROM (no TR+) build, started 2026-11-05, VICE only** (docs/DESIGN.md 52-53, branch `plain-tr-vectors`): the KERNAL's RAM vectors point into
   a 246-byte 6502 **agent** (`vector/tdagent.s`) that the Teensy serves from IO1 (`$DE08`, SwiftLink keeps `$DE00-$DE07`); all logic (OPEN..SAVE, the file
-  table, chaining to the old vectors, the bus scan) is C in `d64/tdrive_vec.c` (protothread handlers, scripts of GO/POKE/PEEK/CONT). The stock KERNAL stays (tape works).
+  table, chaining to the old vectors, the bus scan) is C in `tdrive/tdrive_vec.c` (protothread handlers, scripts of GO/POKE/PEEK/CONT). The stock KERNAL stays (tape works).
   CHROUT/CHRIN/GETIN for devices < 4 take a fast path inside the agent. VICE: GeoRAM's page stands in for the served page (`make test-agent`: `agent`, `agentscan` with
   true-drive 1541s); host: `tests/test_vvec.py`. The first try, RAM-resident hooks (`vector/tdvec.s`), is retired (DESIGN 52 has the analysis).
-  **Firmware (0.9.0.58, docs/DESIGN.md 54):** `firmware/IOH_TDriveAgent.c` ("TDrive" on the plain TR, "TDrive Agent" on the TR+; gate `TDrive_Agent`, shared parts
+  **Firmware (0.9.0.58, docs/DESIGN.md 54):** `IOH_TDriveAgent.c` ("TDrive" on the plain TR, "TDrive Agent" on the TR+; gate `TDrive_Agent`, shared parts
   `TDrive_Any`, KERNAL parts still `Fab04_TDrive`) serves the agent from a RAM1 page at IO1 `$DE08` that keeps its writes, registers at IO2 `$DF00`, window `$DF80`;
   `KERNALPreStart()` runs `TDrive_AgentPreStart()` first; the menu's PRG loader (`PRGLoadStartReloc.s`) calls INSTALL (`$DE14`, A=`$A5`) when `$DF09/$DF0A` read `$D6 $64`,
   and the engine hooks only vectors still as the ROM set them. Mailbox commands 20 `VV_C_VEC` and 21 `VV_C_CONT` (17-19 are DMA LOAD, SAVE and VERIFY). `tests/fw_host` covers both
   configurations (`plain.cpp`, `-DPLAIN_TR`). Fit vs stock 0.9, measured as 0.9.0.48 before the rebases onto 0.9.0.52, 0.9.0.56 and 0.9.0.57 (same tree, main image): plain TR RAM1 free for locals 122748 -> 116924, RAM2 +8.4 KB, flash code +51 KB;
   TR+ 79868 -> 65820. Since 0.9.0.56 (DESIGN 50) no TDrive data is `DMAMEM`, the agent's `vvecStore` included, so that RAM2 now sits in RAM1 (not re-measured). **Nothing on hardware**; the menu loader change is not run anywhere. (The list entries come after upstream's since 0.9.0.71.)
-  The owner's TeensyROM checkout carries the teensyrom-snoop edits (`0.9-sn3`): generate the patch from a pristine tree (DESIGN 54 says how 0.9.0.58's was made).
+  The owner's TeensyROM checkout carries the teensyrom-snoop edits (`0.9-sn3`): build from a clean `tdrive` checkout, not that one (DESIGN 54).
   The owner's TR+ shorted out on 2026-11-05 and was replaced on 2026-11-08: hardware runs are possible again.
 * **C128 in 128 mode, 0.9.0.62 (docs/DESIGN.md 56; host tests and VICE `x128`, nothing on hardware):** the agent above, unchanged, with a second KERNAL
-  profile in `d64/tdrive_vec.c` (`vv_kernal[]`: file tables `$0362`, messages `$F50F`/`$FC4A`/`$F5BC`, error exits `$F67C`, RESTOR table `$E073`). INSTALL
+  profile in `tdrive/tdrive_vec.c` (`vv_kernal[]`: file tables `$0362`, messages `$F50F`/`$FC4A`/`$F5BC`, error exits `$F67C`, RESTOR table `$E073`). INSTALL
   tells the machine from the jump table's LOAD (`$FFD5` = `JMP $F265`). Banks: the engine POKEs `$FF00` (GETCFG value with I/O in: `$3E`/`$7E`) around PEEKs/POKEs of
   FNBANK `$C7` / BA `$C6` memory, the caller's `$FF00` read once per OPEN/LOAD/SAVE. The re-hook entry is on `$0A00` (BASIC 7's warm start; RUN/STOP+RESTORE's NMI
   jumps through it after RESTOR), not IMAIN: BASIC 7 calls IMAIN with PCRC (`$01`, character ROM instead of I/O), found as a BRK in VICE. Firmware: `TDrive_C128Launch()`
@@ -289,43 +289,42 @@ Firmware integration and usage: `firmware/README.md`.
 
 ## Layout
 ```
-d64/            portable C99 library, also compiled as C++ by the firmware (keep it C++-clean!)
-  d64.c/.h        D64/D71/D81 engine: geometry, BAM, directory, file chains, create/write/scratch/rename/format, BASIC listing builder.
-  DiskImage.h     d64.c/.h/DiskImage.h/WriteBack.h are byte-identical copies of TeensyROM's Source/Teensy/DiskImage (the fork's tdrive-base branch),
-                  the shared engine: change them there and copy back (make_tr_patch.sh refuses a mismatch; docs/DESIGN.md 55)
-  tdrive.c/.h     virtual IEC drive: channel pool, OPEN/LOAD/SAVE/command channel, CD:/path walking/mount hooks, U0> pins, bus-scan numbers
-  tdrive_io.c/.h  mailbox register engine (ISR-side O(1) accessors + vio_poll), the fast LOAD/SAVE commands and the bus-scan protocol
-  tdrive_vec.c/.h the vector engine (plain TR, TDrive Agent, C128 128 mode): answers the agent (vector/tdagent.s), OPEN..SAVE and the file table in C (vvec_poll); vv_kernal[] = the C64 / C128 KERNAL profiles
-  td_cfg.h        build knobs: VD_COLD (FLASHMEM), TD_NSLOT, TD_DEV0/TD_DEV1 defaults
-util/            TDCOPY: tdcopy.s (all machine code, BASIC SYS stub at $0801, tables BSS at $2800; tools/make_util.py assembles it);
-                TDrive Config: tdconfig.asm (ACME, all machine code, same stub/BSS scheme, BSS $2200-$51FF; both register layouts (findmb, +mr / MRTAB); tools/make_util.py assembles it into build/util/"TDrive Config.prg";
-                make_tr_patch.sh copies it unchanged into the TeensyROM tree: change it here only)
+TeensyROM's `tdrive` branch (wesbiggs/TeensyROM; `firmware/UPSTREAM` names the commit; `make` fetches it into build/teensyrom, or `TR=` a checkout) holds the firmware.
+              Since 0.9.0.82 it is the only copy: this repository holds no firmware source, only its tests. In that tree, under Source/Teensy/MinimalBoot/Common:
+  IO_Handlers/IOH_TDrive.c (Special IO), IOH_TDriveSwift.c / IOH_TDriveREU.c / IOH_TDriveSwiftREU.c (combined Special IOs), IOH_TDriveAgent.c (the agent's Special IO, both boards)
+  tdrive/tdrive.c/.h     virtual IEC drive: channel pool, OPEN/LOAD/SAVE/command channel, CD:/path walking/mount hooks, U0> pins, bus-scan numbers (portable C99, also compiled as C++: keep it C++-clean)
+  tdrive/tdrive_io.c/.h  mailbox register engine (ISR-side O(1) accessors + vio_poll), the fast LOAD/SAVE commands and the bus-scan protocol
+  tdrive/tdrive_vec.c/.h the vector engine (plain TR, TDrive Agent, C128 128 mode): answers the agent (vector/tdagent.s), OPEN..SAVE and the file table in C (vvec_poll); vv_kernal[] = the C64 / C128 KERNAL profiles
+  tdrive/td_cfg.h        build knobs: VD_COLD (FLASHMEM), TD_NSLOT, TD_DEV0/TD_DEV1 defaults
+  tdrive/td_kpatch.h, td_agent.h  generated here (`make tr-headers`) and committed on the branch; `make test-tr-headers` fails when they differ
+  ../../DiskImage/       the shared D64/D71/D81 engine (d64.c/.h, DiskImage.h, WriteBack.h; docs/DESIGN.md 55)
+  Source/C64/TDriveConfig/tdconfig.asm  TDrive Config (ACME, all machine code, BSS $2200-$51FF; both register layouts (findmb, +mr / MRTAB)); tools/make_util.py assembles it into build/util/"TDrive Config.prg"
+  Source/C64/MainMenuCRT/source/MainMenu.asm  the menu's launch-time bus probe (`TDriveProbe`); tests/menuprobe_vice.py runs it from there
+util/            TDCOPY: tdcopy.s (all machine code, BASIC SYS stub at $0801, tables BSS at $2800; tools/make_util.py assembles it, and TDrive Config from the TR tree)
 vector/         the plain-TeensyROM agent: tdagent.s (6502, docs/DESIGN.md 53), agent.cfg (PRG at ld65 -S; VICE build at $DE08 in GeoRAM)
 patches/        ca65 sources overlaid on the stock KERNAL by tools/build.py; segment name P_XXXX = load address
   tdrive.s        serial entry hooks, fast LOAD / VERIFY ($F4C8, window or DMA) / SAVE ($F605, window or DMA), bus scan, code placed in reclaimed tape space $F8E2-$FB8D (643 of 683 bytes used; the mailbox gate `td_here` included, the build asserts the limit);
                   the cold-start hook `rst_hook` (`JMP` at $FCE2: SYS64738 back to the TR menu) and `shift_run` (`JMP` at $E5EE), code at $F875-$F8CF (79 of 91 bytes)
   tdbanner.s      the drive numbers in the power-on banner (INITMS: `JSR` at $E42D, `JMP` at $E43D, banner string cut at $E49A; code in reclaimed tape routines $FB97-$FCD0, 312 of 314 bytes)
 bringup/banner.s  proof patch (`TRTDRIVE 64 BASIC V2`), only in `make build/kernal-banner.bin`
-firmware/       TeensyROM integration: IOH_TDrive.c (Special IO), IOH_TDriveSwift.c / IOH_TDriveREU.c / IOH_TDriveSwiftREU.c (combined Special IOs),
-                IOH_TDriveAgent.c (the agent's Special IO, both boards), and
-                teensyrom-tdrive.patch (git apply onto TeensyROM); tr-tests/ (node --test harnesses the patch adds to the tree's Source/Teensy/tests, run by its npm test);
-                tr-docs/ (doc text the patch inserts); tdrive_probe.asm (the TR menu's launch-time bus probe, ACME, inserted into MainMenu.asm)
-tools/          build.py (patch overlay; `--table` writes the patches as `td_kpatch.h` for the firmware), build_agent.py (the agent as `td_agent.h`), make_tr_patch.sh (regenerate the TeensyROM patch; tr_docs.py its edits of the tree's docs and C64 manifest), tdrive_mock.py (VICE mock),
+firmware/       README.md (how the firmware works), REV (the TDrive version), UPSTREAM (the TeensyROM commit and repository the tests and releases use)
+tools/          build.py (patch overlay; `--table` writes the patches as `td_kpatch.h` for the firmware), build_agent.py (the agent as `td_agent.h`), tr_tree.sh / trtree.py (find or fetch the TR tree), tdrive_mock.py (VICE mock),
                 d64py.py (ctypes wrappers incl. register-level VIO), xref.py (reference finder over a disassembly)
 tests/          test_d64*.py, test_tdrive.py, test_vio.py, test_vvec.py (unit), fw_host/ (glue vs host stubs; plain.cpp = the plain-TR build), devcfg.c,
                 test_tdconfig.py + c64_sim.py (TDrive Config's PRG in py65, KERNAL calls answered in Python), test_tdcopy.py (TDCOPY in py65 against tdrive.c),
                 test_banner.py, test_reset_hook.py, test_vcall_gate.py, test_dmatest.py (py65),
                 menuprobe_vice.py (the menu's probe routine in VICE with true-drive 1541s), variants_vice.py (the patch on each whitelisted ROM in VICE)
                 basic/tdsuite.bas (TDSUITE, the test program), asm/ (suite.s = TDSUITE's machine code: bustest, loadtest, vaulttest, reutest; dmatest.s stand-alone)
-build/          generated, git-ignored (kernal images derived from the ROM, libd64.dylib, disassembly)
+build/          generated, git-ignored (kernal images derived from the ROM, libd64.dylib built from the TR tree's C, disassembly, teensyrom/ the fetched TR tree)
 ```
 
 ## Commands
-* `make test` — everything (rebuilds `build/libd64.dylib`, runs unit tests, device-number check, firmware host test, TDrive Config in py65, three VICE runs: `basic`,
+* `make test` — everything, against the TR tree (`TR=/path/to/TeensyROM` for a checkout of the `tdrive` branch, else the `firmware/UPSTREAM` commit fetched
+  into `build/teensyrom` once). Rebuilds `build/libd64.dylib`, runs unit tests, device-number check, firmware host test, TDrive Config in py65, three VICE runs: `basic`,
   `scan` (true-drive 1541s at 8 and 10, with two TDCOPY whole-disk runs over tracks 17-19, about 2 minutes of it) and the menu's bus probe; about 13 minutes in all on the owner's Mac, measured 2026-10-31; since 0.9.0.64 the VICE runs together take about 13 minutes
   locally against ~26 in CI before: `tdrive_mock.py` no longer waits fixed pauses).
 * `make test-gate` — the mailbox gate `td_here` in py65 (no handler: no IO write, the real bus at once; late ID reads; skipped without py65; also part of `make test`).
-* `make test-agent` — the plain-TeensyROM agent (`build/tdagent-vice.prg`, in GeoRAM) and `d64/tdrive_vec.c` on the stock KERNAL in VICE, mock scenarios `agent` and `agentscan`, then on a C128 in 128 mode in `x128` (`build/tdagent128-vice.prg`, mailbox at `$3F00`; `agent128`, `agent128scan`; skipped without `x128`) (part of `make test`); `tests/test_vvec.py` (in `test-d64`) covers the engine's edge cases, the C128's against a model of its MMU.
+* `make test-agent` — the plain-TeensyROM agent (`build/tdagent-vice.prg`, in GeoRAM) and `tdrive/tdrive_vec.c` on the stock KERNAL in VICE, mock scenarios `agent` and `agentscan`, then on a C128 in 128 mode in `x128` (`build/tdagent128-vice.prg`, mailbox at `$3F00`; `agent128`, `agent128scan`; skipped without `x128`) (part of `make test`); `tests/test_vvec.py` (in `test-d64`) covers the engine's edge cases, the C128's against a model of its MMU.
 * `make test-reset` — the cold-start hook `rst_hook` (SYS64738 back to the menu) in py65 (skipped without py65; also part of `make test`).
 * `make test-variants` — the patch on every ROM in `TD_KnownKernals`, in VICE (mock `variant` scenario); the ROMs are looked up next to `STOCK`
   (VICE's `C64/` and `C128/` data folders), missing ones skipped. Part of `make test`. `make test-fw` passes `STOCK` so the glue's in-memory patch is compared with `kernal-tr.bin`.
@@ -337,15 +336,17 @@ build/          generated, git-ignored (kernal images derived from the ROM, libd
 * `make test-menuprobe` — the TR menu's bus probe routine in VICE, 1541s at 8 and 10 (skipped without `acme`; also part of `make test`).
 * `make build/kernal-tr.bin STOCK=/path/to/kernal-901227-03.bin` — hardware image (mailbox `$DE10`, window `$DF80`). `build/kernal-tr-nodma.bin`: the same without the DMA LOAD, SAVE and VERIFY requests (upstream's).
   `STOCK` defaults to VICE's bundled ROM under Homebrew. `make build/kernal-banner.bin`, `build/kernal-stock.bin` are bring-up images.
-* `tools/build_firmware.sh tr|tr-plus|tr-plus-dma [outdir] [--install-toolchain]` — release hex: fetches the TeensyROM commit in `firmware/UPSTREAM`, applies
-  `firmware/teensyrom-tdrive.patch`, commits it (clean tree) and runs TeensyROM's `npm run build:tr` / `build:tr-plus -- --tag tdrive-<REV>` (node >= 24). `tr`/`tr-plus` are built without DMA LOAD
-  (the define dropped and `td_kpatch.h` rebuilt with `-D TD_DMA_LOAD=0`: the same tree as `TD_DMA_LOAD=0 make_tr_patch.sh`, checked for 0.9.0.52); `tr-plus-dma` keeps
+* `make test-tr-headers` (part of `make test`) — builds `td_kpatch.h` and `td_agent.h` from `patches/` and `vector/` and compares them with the TR tree's.
+  `make tr-headers TR=/path/to/TeensyROM` writes them into that checkout (commit them on the `tdrive` branch).
+* `tools/build_firmware.sh tr|tr-plus|tr-plus-dma [outdir] [--install-toolchain]` — release hex: fetches the TeensyROM commit in `firmware/UPSTREAM` (the `tdrive` branch;
+  `REPO`/`SHA` override) and runs TeensyROM's `npm run build:tr` / `build:tr-plus -- --tag tdrive-<REV>` (node >= 24). `tr`/`tr-plus` are built without DMA LOAD
+  (the define dropped and `td_kpatch.h` rebuilt with `-D TD_DMA_LOAD=0`, committed in the scratch tree so the build is not `-dirty`); `tr-plus-dma` keeps
   it and is tagged `tdrive-<REV>-DMA`. It checks the hex is named for its tag (not `-dirty`). **Update `firmware/UPSTREAM`
-  whenever the patch is rebased** onto another upstream commit. The plain `tr` hex has only the agent ("TDrive", `TDrive_Agent`, defined outside `Fab04_Features`; nothing of it on hardware yet):
+  whenever the `tdrive` branch moves.** The plain `tr` hex has only the agent ("TDrive", `TDrive_Agent`, defined outside `Fab04_Features`; nothing of it on hardware yet):
   the KERNAL handlers (`Fab04_TDrive`) sit under `Fab04_Features`, so they are TR+ only.
-* `tools/make_tr_patch.sh /path/to/TeensyROM` — regenerate `firmware/teensyrom-tdrive.patch` after changing `firmware/IOH_TDrive.c`
-  or anything in `d64/` (the patch embeds copies of those files, except the engine `d64.c`/`d64.h`, which the tree's `Source/Teensy/DiskImage` supplies; `tdrive.h`'s `#include "d64.h"` is pointed there). Always re-run it, then `git apply --check` on a clean checkout. Run it against a *pristine* tree of the fork's `tdrive-base` branch (`git archive tdrive-base` in the TeensyROM checkout; `firmware/UPSTREAM` names the commit and the repository), not the owner's already-patched one: its edits assert on unpatched text. It also reads `firmware/tdrive_remote.inc` (the remote-control dispatcher inserted into `SerUSBIO.ino`) and `firmware/tdrive_probe.asm`, and rebuilds the menu header with the TR's own `tools/build-c64.mjs` (needs `acme` 0.97 and `node`).
-* Requires: `ca65/ld65` (cc65), VICE (`x64sc`, `c1541`), a C/C++ compiler, Python 3; `acme` 0.97 for TDrive Config (`make util`, `make test-tdconfig`, `make testdisk`), `make test-menuprobe` and, with `node`, for `make_tr_patch.sh`.
+* **Firmware changes** are commits on the fork's `tdrive` branch (on top of `tdrive-base`, the upstream PR series plus `.dnp`). Until 0.9.0.82 this repository kept
+  the sources and generated `firmware/teensyrom-tdrive.patch` with `tools/make_tr_patch.sh` (removed; git history has them, docs/DESIGN.md 71).
+* Requires: `ca65/ld65` (cc65), VICE (`x64sc`, `c1541`), a C/C++ compiler, Python 3; `acme` 0.97 for TDrive Config (`make util`, `make test-tdconfig`, `make testdisk`), `make test-menuprobe`; `git` (the TR tree).
 
 ## Testing in the cloud (Linux container, no Mac)
 The full `make test`, VICE runs included, works in a cloud session; do not skip the VICE part for want of a ROM.
@@ -366,8 +367,7 @@ The full `make test`, VICE runs included, works in a cloud session; do not skip 
 * **Firmware version stamp:** `TRVersion` stays upstream's (`0.9.1`). `tools/build_firmware.sh` builds with upstream's special-build tag,
   `npm run build:tr-plus -- --tag tdrive-<REV>` (`tdrive-<REV>-DMA` for the DMA build), so the C64 banner reads `TeensyROM+ v0.9.1-tdrive-81`
   and the hex is `TeensyROM+_0.9.1-tdrive-81_full.hex` (since 0.9.0.81; before, `make_tr_patch.sh` wrote `<stock>.<REV>` into `TRVersion`).
-  **Bump `firmware/REV` on any commit that changes firmware behaviour** (`d64/`, `firmware/`, the patch edits, a new upstream base), and
-  regenerate the patch when those change (REV alone no longer changes it). A build without `--tag` reads as stock, and one from a tree
+  **Bump `firmware/REV` on any commit that changes firmware behavior** (a new `firmware/UPSTREAM` with a firmware change, `patches/`, `vector/`). A build without `--tag` reads as stock, and one from a tree
   with uncommitted edits adds `*` and `-dirty`, so commit first. The tag must fit the 40-column banner (`tools/lib/build-tag.mjs`);
   upstream's `tools/lib/trserial.mjs` parses `TeensyROM+? v[\w.-]+`.
 * **CHANGELOG with every user-visible change, in the same commit.** Every firmware version (`firmware/REV`) gets its own section,
@@ -378,11 +378,11 @@ The full `make test`, VICE runs included, works in a cloud session; do not skip 
   file. A fix to a regression names the versions that had the bug, and the version that caused it says so. Entries written afterwards
   from memory get missed (0.9.0.51/0.9.0.52 needed a catch-up commit). Before every commit: `git diff --cached --stat` shows
   `CHANGELOG.md` whenever `firmware/REV` is in it.
-* **Keep the patch hunks away from lines upstream is changing.** `tools/make_tr_patch.sh` places edits so they apply on current `main` *and* on the open TeensyROM PRs that touch the same files
+* **Keep the `tdrive` branch's edits away from lines upstream is changing.** Its edits to upstream files (made by `make_tr_patch.sh` until 0.9.0.82) are placed so they rebase cleanly on current `main` *and* on the open TeensyROM PRs that touch the same files
   (written for #39 and #61-#70, all merged by `5728ddc9`; checked at the 0.9.0.38 rebase on `fa509421` against open #79, #81-#83; #80, our SwiftLink Tx fix, merged in `6518b966`; #85 carried as `kernal-fnet-poll.patch` from 0.9.0.41 until it merged in `ac24701b`, rebased on in 0.9.0.59): the TDrive entries in the `enumIOHandlers` / `IOHandler[]` lists sit right after `IOH_USBMouse` (since 0.9.0.72; `IOH_GeoRAM` before), the last of upstream's selectable entries (0.9.0.71; before Kernal Replace until then), with `LastSelectableIOH` redefined to `IOH_TDriveAgent` after upstream's define,
   the Busy-refusal bypass in `SerUSBIO.ino` is a block after the `ASIDAllowed` statement (not a rewrite of the `if`), the menu remap in `IOHandlers.ino` is an `IOHandlerInit` macro defined before `IOHandlerSelectInit()` and `#undef`'d after it (0.9.0.38: #81 rewrites the function's first lines; the old case ahead of upstream's call also bypassed its GEOS case), and `FnetPollHold = false` follows the `#endif`
-  in `SetUpMainMenuROM()`. Test a regenerated patch with `git apply --check` on `git archive origin/main` and on `git merge-tree --write-tree origin/main pr/N` trees. The Special IO list order is upstream's (ending with USB Mouse since `239cb5f0`),
-  then TDrive, TDrive+Swift, TDrive+Swift+REU, TDrive+REU, TDrive Agent (0.9.0.71): upstream's entries keep their stock indices (a stored default Special IO, `eepAdNextIOHndlr`, is an index); an upstream entry added after USB Mouse must go before ours too (the anchors in `make_tr_patch.sh` move to it).
+  in `SetUpMainMenuROM()`. Check a rebase against open PRs with `git merge-tree --write-tree tdrive pr/N`. The Special IO list order is upstream's (ending with USB Mouse since `239cb5f0`),
+  then TDrive, TDrive+Swift, TDrive+Swift+REU, TDrive+REU, TDrive Agent (0.9.0.71): upstream's entries keep their stock indices (a stored default Special IO, `eepAdNextIOHndlr`, is an index); an upstream entry added after USB Mouse must go before ours too .
 * **Published KERNAL hash:** the README's Installing section lists the SHA-256 of `kernal-tr.bin` built from the 901227-03 ROM; `make test-hash` (part of `make test`) fails when a patch or `tools/build.py` changes the image and the "from this revision" row was not updated. Update the "last run on a real C64" row only when the owner reports a hardware run of that image.
 * **No Commodore ROM bytes in the repo.** Only patches. `build/` is ignored for that reason; keep it that way. The firmware's `td_kpatch.h` holds our segments only
   (`tools/build.py --table` never reads a ROM); the firmware's ROM whitelist is CRC-32s. Adding a ROM to `TD_KnownKernals` means adding it to `tests/variants_vice.py` too (it checks both lists agree).
@@ -392,8 +392,8 @@ The full `make test`, VICE runs included, works in a cloud session; do not skip 
   passed for the new one). Every monitor command stops the CPU and the mock answers CMD on any stop, so a "dead handler" needs `menu["dead"]`, not just the checkpoint deleted.
 * **Two background VICE runs collide**: every mock run uses VICE's binary monitor on port 6502, and a second mock connects to the first one's VICE.
   Run `tdrive_mock.py` / `variants_vice.py` / `menuprobe_vice.py` one after another. Another checkout's tests (a worktree session) can hold 6502 too: `TD_MONITOR_PORT=6510 make test` keeps out of their way.
-* **The ctypes tests load `build/libd64.dylib`.** After editing `d64/*.c` run `make build/libd64.dylib` (or `make test`) first, or you
-  test a stale library.
+* **The ctypes tests load `build/libd64.dylib`,** built from the TR tree's C. After editing it run `make build/libd64.dylib` (or `make test`) first, or you
+  test a stale library. A `TR=` checkout is used as it stands, uncommitted edits included.
 * The firmware compiles `.c` files inside the `.ino` as **C++**: no implicit `void*` conversions, etc. `make` runs a `-x c++`
   syntax check on the library, and `tests/fw_host/run.py` compiles the glue with `-Wall -Wextra -Werror`.
 * Anything not reachable from the bus ISR must be `VD_COLD` (flash). Only `vio_io1_read/write` and `vio_io2_read/write` stay in RAM1.
@@ -414,7 +414,7 @@ The full `make test`, VICE runs included, works in a cloud session; do not skip 
 
 ## Next steps
 1. **Finish bring-up**: TDSUITE's "checks by hand" (`10`; the "Not yet checked on hardware" list under Status). The core path has passed, so the items below can
-   start once the owner agrees; mind that the patch changes under any build in progress.
+   start once the owner agrees; mind that the `tdrive` branch changes under any build in progress.
 2. **Create new images**: done in 0.9.0.24 (`N:FILE.D64,ID` with nothing mounted; docs/DESIGN.md 29), works on hardware, a D81 on a slow USB stick included
    (about 0.8 s against the KERNAL's ~1.6 s mailbox wait).
 3. **BASIC utility** (~40 lines, kept as `.bas` text and converted with `petcat` in the Makefile): list the current directory, pick by number (mount an

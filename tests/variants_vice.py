@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The KERNAL patch on every ROM the firmware's whitelist accepts (TD_KnownKernals in firmware/IOH_TDrive.c), in VICE.
+"""The KERNAL patch on every ROM the firmware's whitelist accepts (TD_KnownKernals in IOH_TDrive.c), in VICE.
 
 usage: variants_vice.py STOCK.bin   the other ROMs are looked up next to it: VICE ships them in its C64 and C128 data folders.
 
@@ -13,7 +13,9 @@ vice = stock.parent.parent                       # .../share/vice (C64/, C128/)
 roms = {"901227-03": "C64/kernal-901227-03.bin", "901227-02": "C64/kernal-901227-02.bin", "251104-04 (SX-64)": "C64/kernal-251104-04.bin",
         "325179-01 (C128 C64 mode)": "C128/kernal64-325179-01.bin", "325182-01 (C128DCR C64 mode)": "C128/kernal64-325182-01.bin"}
 
-glue = (ROOT / "firmware/IOH_TDrive.c").read_text()
+sys.path.insert(0, str(ROOT / "tools"))
+from trtree import tr, COMMON
+glue = (tr() / COMMON / "IO_Handlers/IOH_TDrive.c").read_text()
 known = {name: int(crc, 16) for crc, name in re.findall(r'\{ 0x([0-9a-f]{8}), "([^"]+)" \}', glue)}
 assert set(known) == set(roms), "TD_KnownKernals and this list must name the same ROMs: %r" % sorted(set(known) ^ set(roms))
 

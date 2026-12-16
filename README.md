@@ -10,7 +10,8 @@ It has two halves:
   (`LISTEN TALK SECOND TKSA CIOUT ACPTR UNLSN UNTLK`) ask a mailbox in I/O space (`$DE10`, with a 128-byte window at `$DF80`) whether the
   device is virtual. If so, the Teensy answers; otherwise the stock IEC code runs, so real drives keep working. LOAD and SAVE have
   block-transfer fast paths.
-* **Teensy firmware** (`firmware/`, a patch for the TeensyROM source) with a portable C99 D64/D71/D81 engine (`d64/`) and a virtual drive on top of it:
+* **Teensy firmware**, on the `tdrive` branch of [wesbiggs/TeensyROM](https://github.com/wesbiggs/TeensyROM/tree/tdrive): a virtual drive on top of the
+  tree's portable C99 D64/D71/D81 engine (`Source/Teensy/DiskImage`), with
   channels, the command channel, directory listings, write support, `CD` into folders and images.
 
 ## Status and Caveats
@@ -39,18 +40,15 @@ and SHIFT+RUN/STOP types `LOAD"*",8,1` and `RUN` (the first file on the disk in 
 The C64's ability to read the 8 KB of RAM under KERNAL ROM ($E000-$FFFF) is used in many games and advanced programs. When the TR+ is in the Kernal Replace mode (as required by this software), late ISRs can cause bad reads at the byte level, leading to potential memory corruption. TDrive avoids this by running the Ethernet stack from the main loop instead of a timer interrupt once a program starts (under any TDrive or Kernal Replace Special IO). Rare glitches remain while the network is busy (seen early in a CCGMS BBS receive). Other TR+ functionality (NFC readers, etc.) may similarly affect reads, but has not been fully tested.
 
 ## Installing
-1. Patch the firmware source and build the TR+ target. The patch applies on the commit in [`firmware/UPSTREAM`](firmware/UPSTREAM), the
-   `tdrive-base` branch of [wesbiggs/TeensyROM](https://github.com/wesbiggs/TeensyROM) (upstream main plus the D64/D71/D81 engine TDrive
-   shares with GEOS and the menu, `Source/Teensy/DiskImage`):
-   ```
-   cd /path/to/TeensyROM && git apply /path/to/teensyrom-tdrive/firmware/teensyrom-tdrive.patch
-   ```
-   The patch adds `Fab04_TDrive` (enabled next to `Fab04_KernalReplace` in `Common_Defs.h`), the Special IOs
+1. Build the TR+ target from the `tdrive` branch of [wesbiggs/TeensyROM](https://github.com/wesbiggs/TeensyROM/tree/tdrive) (upstream
+   TeensyROM with TDrive on top; [`firmware/UPSTREAM`](firmware/UPSTREAM) names the commit this repository's tests and releases use), or
+   let `tools/build_firmware.sh tr-plus` fetch that commit and build it.
+   The branch adds `Fab04_TDrive` (enabled next to `Fab04_KernalReplace` in `Common_Defs.h`), the Special IOs
    `IOH_TDrive` ("TDrive KERNAL"), `IOH_TDriveSwift` ("TDrive+SwiftLink"), `IOH_TDriveSwiftREU` ("TDrive+Swift+REU") and `IOH_TDriveREU` ("TDrive+REU")
    on the TR+, and `IOH_TDriveAgent` on both boards ("TDrive Agent" on the TR+, "TDrive" on the plain TR; see [TR+ and TR compared](#tr-and-tr-compared)),
    the library under `MinimalBoot/Common/tdrive/` (on top of the shared engine in `Source/Teensy/DiskImage`), a few lines in
    `KERNALPreStart()` and the Kernal Replace start so these Special IOs serve their own KERNAL image, and small additions to the TR menu
-   (the bus probe before a launch, TDrive Config in Utilities) and to the remote-control commands. [firmware/README.md](firmware/README.md) lists them.
+   (the bus probe before a launch, TDrive Config in Utilities) and to the remote-control commands. [firmware/README.md](firmware/README.md) describes them.
 
    Build with `arduino-cli` and the Teensy core `teensy:avr@1.61.0` (library `CRC32@2.0.1`). **Do not use Teensyduino 1.62.0**: SD reads
    stall with it. The easiest way to flash is to copy the resulting `.hex` to the SD card and select it in the TR menu (flashing over USB needs
@@ -343,8 +341,9 @@ T switch SD / USB list   R refresh   Q back to the TeensyROM menu   (left arrow 
 The top lines show the image mounted on each drive; `*` marks the list entry that is mounted. Changes to the list are saved immediately in `tdrive-config.txt`. Details: `docs/DESIGN.md` section 23.
 
 ## Building and testing
-Needs `cc65` (`ca65`/`ld65`), VICE (`x64sc`, `c1541`), a C/C++ compiler and Python 3; ACME 0.97 for TDrive Config (`make util`, its test and the test disk) and the menu's bus probe test (and, with
-node, for `tools/make_tr_patch.sh`).
+Needs `cc65` (`ca65`/`ld65`), VICE (`x64sc`, `c1541`), a C/C++ compiler and Python 3; ACME 0.97 for TDrive Config (`make util`, its test and the test disk) and the menu's bus probe test; and git to fetch the TeensyROM tree
+the tests read the firmware's sources from (`build/teensyrom`, at the commit in `firmware/UPSTREAM`; `make TR=/path/to/TeensyROM test` uses your
+own checkout of the `tdrive` branch instead).
 
 ```bash
 make test

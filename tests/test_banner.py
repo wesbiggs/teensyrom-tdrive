@@ -22,7 +22,7 @@ with tempfile.TemporaryDirectory() as t:
     subprocess.run([sys.executable, "-I", str(ROOT / "tools/build.py"), str(t / "stock.bin"), str(t / "k.bin")], check=True, capture_output=True)
     img = bytearray((t / "k.bin").read_bytes())
 
-TAG = b"TDUNITS:"                          # what the firmware searches for (TD_BannerUnits, firmware/IOH_TDrive.c)
+TAG = b"TDUNITS:"                          # what the firmware searches for (TD_BannerUnits, IOH_TDrive.c)
 tag = img.find(TAG)
 assert tag > 0 and img.find(TAG, tag + 1) < 0, "exactly one tag in the image"
 assert img[tag + 8:tag + 10] == b"\x00\x00", "built with no units: the stock line"

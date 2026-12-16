@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""The TR menu's launch-time bus probe (firmware/tdrive_probe.asm, inserted into MainMenu.asm by tools/make_tr_patch.sh) in VICE,
+"""The TR menu's launch-time bus probe (TDriveProbe, taken from the tree's MainMenu.asm: its comment block down to the rts) in VICE,
 with true-drive 1541s at 8 and 10 and the C64's own KERNAL, as in the menu.
 
 The routine is assembled with ACME (the menu's assembler) into a small harness at $C000 that does what XferCopyRun does around it:
 clear rwRegScratch, PreStart, wait, TDriveProbe. The TR's IO1 registers are RAM at $C900 here; a store checkpoint on the control
-register stops the CPU and this script plays the Teensy: KERNALPreStart() with TDrive_ProbeStep() (firmware/IOH_TDrive.c) over
+register stops the CPU and this script plays the Teensy: KERNALPreStart() with TDrive_ProbeStep() (IOH_TDrive.c) over
 the real drive model's vio_probe_begin / vio_probe_free. The C side is tested in tests/fw_host and tests/test_vio.py.
 usage: menuprobe_vice.py        (needs acme, x64sc with its ROMs)
 """
@@ -16,6 +16,7 @@ if not shutil.which("acme"):
     print("SKIP acme not installed: the menu's bus probe not run in VICE"); sys.exit(0)
 from tdrive_mock import Mon, MON_PORT
 from d64py import VIO, R_DEV0, R_DEV1
+from trtree import tr
 
 IO1 = 0xC900
 SCRATCH, CONTROL, PRESTART = IO1 + 41, IO1 + 4, 24
@@ -44,7 +45,11 @@ WaitForTRDots:  ;the Teensy (this script) answers while the CPU is stopped
 
 def main():
     work = pathlib.Path(tempfile.mkdtemp())
-    (work / "h.asm").write_text(HARNESS % (ROOT / "firmware" / "tdrive_probe.asm"))
+    menu = (tr() / "Source/C64/MainMenuCRT/source/MainMenu.asm").read_text()
+    start = menu.index(";TDrive: with a TDrive Special IO and a virtual drive without a fixed number")
+    end = menu.index("TDriveProbeDone:\n   rts\n", start) + len("TDriveProbeDone:\n   rts\n")
+    (work / "probe.asm").write_text(menu[start:end])
+    (work / "h.asm").write_text(HARNESS % (work / "probe.asm"))
     subprocess.run(["acme", "-f", "plain", "-o", str(work / "h.bin"), str(work / "h.asm")], check=True)
     code = (work / "h.bin").read_bytes()
     (work / "vicerc").write_text("")

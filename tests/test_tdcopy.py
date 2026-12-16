@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """TDCOPY (util/tdcopy.s, machine code) run in py65 (tests/c64_sim.py answers its KERNAL calls) against the real drive code.
 
-Both units are d64/tdrive.c through libd64: unit 8 plays the real floppy drive (the program only knows the tdrive units from its device registers,
+Both units are tdrive/tdrive.c through libd64: unit 8 plays the real floppy drive (the program only knows the tdrive units from its device registers,
 and those say 9), unit 9 is the SD card with a host folder behind it (CD: mounts, N:NAME.D64 creates, "!STATE" gives the TR menu's
 colours). The real 1541's side of the sector copy (U1/U2/B-P on a true drive) runs in VICE (tools/tdrive_mock.py scan); this tests the
 program's logic, its screens and the bytes it moves."""

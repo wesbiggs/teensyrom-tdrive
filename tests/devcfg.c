@@ -1,5 +1,5 @@
 /* Built with -DTD_DEV0=10 -DTD_DEV1=11 to prove the compile-time device numbers take effect. */
-#include "../d64/tdrive.h"
+#include "tdrive.h"   /* the tree's tdrive/ (Makefile: -I) */
 #include <stdio.h>
 #include <stdlib.h>
 int main(void)
