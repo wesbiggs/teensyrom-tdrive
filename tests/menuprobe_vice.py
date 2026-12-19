@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The TR menu's launch-time bus probe (TDriveProbe, taken from the tree's MainMenu.asm: its comment block down to the rts) in VICE,
+"""The TR menu's launch-time bus probe (TDriveProbe, taken from the tree's MainMenu.asm: its comment block down to TDriveDataUp's rts) in VICE,
 with true-drive 1541s at 8 and 10 and the C64's own KERNAL, as in the menu.
 
 The routine is assembled with ACME (the menu's assembler) into a small harness at $C000 that does what XferCopyRun does around it:
@@ -47,7 +47,7 @@ def main():
     work = pathlib.Path(tempfile.mkdtemp())
     menu = (tr() / "Source/C64/MainMenuCRT/source/MainMenu.asm").read_text()
     start = menu.index(";TDrive: with a TDrive Special IO and a virtual drive without a fixed number")
-    end = menu.index("TDriveProbeDone:\n   rts\n", start) + len("TDriveProbeDone:\n   rts\n")
+    end = menu.index("TDriveDataUpDone:\n   rts\n", start) + len("TDriveDataUpDone:\n   rts\n")   # TDriveProbe and its DATA check
     (work / "probe.asm").write_text(menu[start:end])
     (work / "h.asm").write_text(HARNESS % (work / "probe.asm"))
     subprocess.run(["acme", "-f", "plain", "-o", str(work / "h.bin"), str(work / "h.asm")], check=True)

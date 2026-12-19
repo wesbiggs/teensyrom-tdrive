@@ -86,6 +86,8 @@ bus_scan:
         beq @out                ; none
         lda #8
 @probe: pha
+        jsr data_up             ; DATA stuck low: no LISTEN (it would wait for good), the number is free (tdrive.s)
+        bcc @empty
         jsr $FFB1               ; LISTEN
         lda ST
         bmi @empty              ; nothing on the bus at all

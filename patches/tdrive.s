@@ -85,6 +85,34 @@ tl_common:
         jsr $F0A4
         jmp $ED11
 
+; ---- the bus scans' check for a stuck DATA line (docs/DESIGN.md 72) ----
+; Between transactions (ATN up, nobody addressed) every device lets go of DATA. DATA still low then is a fault: with nothing
+; plugged in, the C64's own serial port (seen on hardware: its DATA input read low for good). The stock LISTEN takes the low
+; line for a device that is there and then waits, with no time-out, for it to let go: the probe took minutes. data_up lets go
+; of DATA itself and gives a device about 1 s to do the same (13 x ~8 ms would do for a busy drive, but a 1541 switched on
+; with the C64 may hold DATA through its own reset). C=1: DATA is up. C=0: still low: the caller counts the number as free,
+; as on an empty bus. A kept; X, Y used.
+data_up:
+        pha
+        jsr $EE97               ; DATAHI: let go of DATA (the KERNAL leaves it released between transactions anyway)
+        ldy #128                ; 128 x 256 reads of ~31 cycles: ~1 s
+@wait:  jsr $EEA9               ; DEBPIA: $DD00 read until stable, C = DATA in
+        bcs @up
+        dex
+        bne @wait
+        dey
+        bne @wait
+@up:    pla
+        rts
+
+; the banner's probe (patches/tdbanner.s): iec_listen, or DEVICE NOT PRESENT at once when DATA stays low
+.export chk_listen
+chk_listen:
+        jsr data_up
+        bcs iec_listen
+        lda #$80
+        jmp $FE1C               ; UDST: ST |= $80
+
 hk_second:
         sta $A7
         lda #C_SECOND

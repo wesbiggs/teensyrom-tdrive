@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.9.0.83
+
+### Fixed
+- **A stuck serial DATA line no longer holds up a TDrive launch for minutes.** On a C64 whose serial port holds DATA low (a fault inside
+  the machine; with nothing plugged in, `PRINT PEEK(56576) AND 192` gives 0 instead of 128), the bus probe before every launch waited
+  in the C64's own LISTEN for a "drive" that was never there. Now the TR menu's probe, the KERNAL's scan on the first disk access and the
+  banner's probe check DATA first. If it stays low for about 1 s, they send no LISTEN and the drives get the free numbers in order (SD 8,
+  USB 9) after about 2 s, and the serial port says the DATA line is held low and that `U0>` pins the numbers. A healthy bus is probed as before.
+  The fault itself is still there: real drives will not work on such a C64. The plain TR's agent scan does not have the check. Every
+  build with the probe was affected (since 0.9.0.7 for the KERNAL's scan, 0.9.0.35 for the menu's, 0.9.0.36 for the banner's).
+  `docs/DESIGN.md` section 72. Host tests (py65: `make test-busscan`, `test_banner.py`; `tests/fw_host`) and VICE with true-drive 1541s
+  on a healthy bus; **not on hardware**. Rebuild `kernal-tr.bin` for `/TDrive/kernal.bin`.
+
 ## v0.9.0.82
 
 ### Fixed

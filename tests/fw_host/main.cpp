@@ -869,6 +869,11 @@ int main(int argc, char **argv)
         IO1[rwRegScratch] = 0; kernal_prestart();
         IO1[rwRegScratch] = 0; kernal_prestart();                       // a reset in mid-probe: the next launch starts afresh
         check("probe: a launch after an unfinished probe asks again", IO1[rwRegScratch] == 2);
+        IO1[rwRegScratch] = 8 | TD_ProbeStuck; kernal_prestart();       // DATA stuck low: the menu offers numbers without a LISTEN
+        check("probe: a number offered as stuck (+$40) -> SD 8, one still waits", IO1[rwRegScratch] == 1 && r1(VIO_DEV0) == 8);
+        IO1[rwRegScratch] = 9 | TD_ProbeStuck; kernal_prestart();
+        check("probe: ... USB 9, done, the replacement KERNAL is back", IO1[rwRegScratch] == 0 && r1(VIO_DEV1) == 9 && fBusSnoop == &KernalCheck);
+        IO1[rwRegScratch] = 0; kernal_prestart();
         IO1[rwRegScratch] = TD_ProbeEnd; kernal_prestart();
         g_real_drives.clear(); g_probes = 0;
         prestart();

@@ -4,7 +4,8 @@
 The KERNAL is assembled onto a synthetic 8 KB image that only has the bytes tools/build.py checks, so no Commodore ROM is needed.
 The stock routines the banner calls are trapped by address: BASIC's STROUT ($AB1E) and CHROUT ($FFD2) collect the text, and the
 serial bus is faked where the stock IEC code would drive it ($ED11 sends the LISTEN / UNLISTEN byte under ATN, $ED36 the secondary
-address; a device that is not on the bus sets ST bit 7 there, and an empty bus already fails the LISTEN, as on a real C64)."""
+address; a device that is not on the bus sets ST bit 7 there, and an empty bus already fails the LISTEN, as on a real C64). The DATA
+line the probe checks before its LISTEN (data_up in patches/tdrive.s) is read through DEBPIA ($EEA9), also trapped."""
 import pathlib, subprocess, sys, tempfile
 
 try:
@@ -32,23 +33,24 @@ img[0x460:0x473] = b" BASIC BYTES FREE\r\x00"   # the stock string at $E460 the 
 ST = 0x90
 
 
-def run(units, bus=(), regs=(0xDE,) * 4):
+def run(units, bus=(), regs=(0xDE,) * 4, data_low=0):
     """units: the two bytes the firmware writes; bus: device numbers a real drive answers at; regs: what $DE3C-$DE3F read (the TR menu's
     IO1 offsets 60-63, where the firmware puts the same bytes for a TDrive KERNAL the C64 holds itself; floating $DE by default)
-    -> (text, probes, bus log)"""
+    data_low: how many reads after each DATAHI find DATA low (a device letting go late), -1 = for good (a stuck serial port)
+    -> (text, probes, bus log, DATA reads of each check)"""
     m = MPU()
     m.memory[0xE000:0xE000 + 8192] = list(img)
     m.memory[0xE000 + tag + 8] = units[0]; m.memory[0xE000 + tag + 9] = units[1]
     m.memory[0xDE3C:0xDE40] = list(regs)
     m.memory[0x2B:0x2D] = [0x01, 0x08]; m.memory[0x37:0x39] = [0x00, 0xA0]   # BASIC from $0801 to $A000: 38911 bytes free
     m.pc, m.sp = 0xE429, 0xF0                       # INITMS after its memory check: banner string, free bytes, the rest
-    out, log, cur = [], [], [None]
+    out, log, cur, reads = [], [], [None], []
 
     def rts():
         lo = m.memory[0x101 + m.sp]; hi = m.memory[0x102 + m.sp]; m.sp += 2
         m.pc = (lo | hi << 8) + 1
 
-    for _ in range(200000):
+    for _ in range(3000000):
         pc = m.pc
         if pc == 0xA644: break                          # NEW: the stock code goes on from here
         if pc == 0xAB1E:                                # STROUT A/Y
@@ -58,6 +60,12 @@ def run(units, bus=(), regs=(0xDE,) * 4):
         elif pc == 0xBDCD: out.append(str(m.a << 8 | m.x)); rts()   # LINPRT: no leading space
         elif pc == 0xFFD2: out.append(chr(m.a)); rts()
         elif pc == 0xF0A4: rts()                        # RS-232 NMI check before LISTEN
+        elif pc == 0xEE97: reads.append(0); rts()       # DATAHI: a new check starts
+        elif pc == 0xEEA9:                              # DEBPIA: C = DATA in
+            reads[-1] += 1
+            m.p = (m.p | 1) if data_low >= 0 and reads[-1] > data_low else (m.p & ~1)
+            rts()
+        elif pc == 0xFE1C: m.memory[ST] |= m.a; rts()   # UDST
         elif pc == 0xED11:                              # byte under ATN: LISTEN n, or UNLISTEN $3F
             if m.a == 0x3F: log.append("UNLSN")
             else:
@@ -78,12 +86,13 @@ def run(units, bus=(), regs=(0xDE,) * 4):
     assert m.memory[ST] == 0, "ST left at %02X" % m.memory[ST]
     text = "".join(out)
     assert text.endswith("\r"), repr(text)
-    return text[:-1], [int(e.split()[1]) for e in log if e.startswith("LISTEN")], log
+    return text[:-1], [int(e.split()[1]) for e in log if e.startswith("LISTEN")], log, reads
 
 
 def check(units, bus, field, probes=None, regs=(0xDE,) * 4):
     """field: the 10-character drive field, or None for the stock line"""
-    got, pr, log = run(units, bus, regs)
+    got, pr, log, reads = run(units, bus, regs)
+    assert reads == [1] * len(pr), (units, bus, reads)  # DATA up: one read before each LISTEN
     want = " 64K RAM SYSTEM  38911 BASIC BYTES FREE" if field is None else " 64K RAM  38911 FREE  TDRIVE " + field
     assert got == want, (units, bus, got)
     assert len(got) == 39, got                          # like the stock line: one leading space, 38 characters
@@ -123,5 +132,15 @@ check((0, 0), (), None, [], regs=(0xD6, 0x65, 8, 9))                  # a wrong 
 check((0, 0), (), None, [], regs=(0xD5, 0x64, 8, 9))
 check((10, 11), (8,), "SD10 USB11", [], regs=R(0xFE, 0xFE))           # the served image's bytes come first
 
+# a stuck DATA line (a faulty serial port, docs/DESIGN.md 72): no LISTEN at all (the stock one would wait for good), each number
+# free after about 1 s of reads (128 x 256; the first round's X is whatever it was)
+got, pr, log, reads = run((0xFF, 0xFF), (8,), data_low=-1)
+assert got.endswith("TDRIVE SD 8 USB 9") and log == [], (got, log)
+assert len(reads) == 2 and all(127 * 256 < r <= 128 * 256 for r in reads), reads
+got, pr, log, reads = run((9, 0xFF), (), data_low=-1)    # SD fixed: only USB's number is checked
+assert got.endswith("TDRIVE SD 9 USB 8") and log == [] and len(reads) == 1, (got, log, reads)
+got, pr, log, reads = run((0xFF, 0xFF), (8,), data_low=3000)   # a device letting go after a while: probed as usual
+assert got.endswith("TDRIVE SD 9 USB10") and pr == [8, 9, 10] and reads == [3001, 3001, 3001], (got, pr, reads)
+
 print("PASS td_banner: menu registers for a resident KERNAL (tag, settled / automatic / absent, cleared, wrong tag, image first)")
-print("PASS td_banner: stock line without firmware / automatic / fixed / absent / full bus / two digits; always 38 wide; probes are LISTEN + SECOND $6F (+ UNLSN)")
+print("PASS td_banner: stock line without firmware / automatic / fixed / absent / full bus / two digits; always 38 wide; probes are LISTEN + SECOND $6F (+ UNLSN); a stuck DATA line skips the LISTEN")

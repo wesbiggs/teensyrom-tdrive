@@ -14,7 +14,7 @@ FORCE:
 tr-tree: build/tr.stamp
 
 # util/ is also a directory: without .PHONY `make util` is always "up to date"
-.PHONY: tr-tree tr-headers test-tr-headers test test-agent test-d64 test-devcfg test-fw test-tdconfig test-tdcopy test-dmatest test-reset test-gate test-banner test-menuprobe test-variants test-hash shot testdisk util
+.PHONY: tr-tree tr-headers test-tr-headers test test-agent test-d64 test-devcfg test-fw test-tdconfig test-tdcopy test-dmatest test-reset test-gate test-banner test-busscan test-menuprobe test-variants test-hash shot testdisk util
 
 # Hardware image: mailbox at IO1 ($DE10, above the SwiftLink ACIA at $DE00-$DE07)
 build/kernal-tr.bin: $(wildcard patches/*.s) tools/build.py
@@ -105,13 +105,17 @@ test-gate:   # the mailbox gate (no TDrive handler: no mailbox writes, the real 
 test-banner:   # the power-on banner's drive numbers in a 6502 simulator with a fake serial bus (skipped without py65)
 	python3 -I tests/test_banner.py
 
+test-busscan:   # the KERNAL's bus scan and the TR menu's probe in a 6502 simulator, a stuck DATA line included (skipped without py65 / acme)
+	python3 -I tests/test_bus_scan.py
+	python3 -I tests/test_menuprobe.py
+
 test-menuprobe: build/libd64.dylib   # the TR menu's launch-time bus probe (TDriveProbe in the tree's MainMenu.asm) in VICE, 1541s at 8 and 10 (skipped without acme)
 	python3 -I tests/menuprobe_vice.py
 
 test-variants: build/libd64.dylib   # the patch on each ROM the firmware patches in memory (TD_KnownKernals), in VICE; ROMs found next to STOCK
 	python3 -I tests/variants_vice.py $(STOCK)
 
-test: build/kernal-td.bin build/kernal-td-nodma.bin build/kernal-tr-nodma.bin build/libd64.dylib test-d64 test-devcfg test-fw test-tr-headers test-reset test-gate test-banner test-tdconfig test-tdcopy test-dmatest test-hash test-menuprobe test-variants test-agent
+test: build/kernal-td.bin build/kernal-td-nodma.bin build/kernal-tr-nodma.bin build/libd64.dylib test-d64 test-devcfg test-fw test-tr-headers test-reset test-gate test-banner test-busscan test-tdconfig test-tdcopy test-dmatest test-hash test-menuprobe test-variants test-agent
 	python3 -I tools/tdrive_mock.py build/kernal-td.bin
 	python3 -I tools/tdrive_mock.py build/kernal-td-nodma.bin scan
 

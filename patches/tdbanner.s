@@ -14,7 +14,7 @@
 ; $FE = absent, 8-30 = a fixed number (U0>), $FF = automatic. An automatic unit gets the first number from 8 up that nobody answers on
 ; the real serial bus and that the other unit has not fixed, SD first, which is what the bus scan of the run's first disk access
 ; (bus_scan in tdrive.s) will give it: the probe is the same LISTEN + SECOND $6F, but through the stock routines without the mailbox
-; hooks (iec_listen / iec_second / iec_unlsn). A unit with no number (absent, or every number taken) shows as "NOSD" / "NOUSB".
+; hooks (iec_listen through chk_listen, which skips a stuck DATA line, / iec_second / iec_unlsn). A unit with no number (absent, or every number taken) shows as "NOSD" / "NOUSB".
 ; The image as built says 0 / 0 (no TDrive firmware wrote it: plain Kernal Replace, an older firmware, or this KERNAL is in the
 ; machine itself, an EPROM or a MEGA65 core): then the same two bytes are taken from the TR menu's IO1 at $DE3C-$DE3F when the tag
 ; $D6 $64 reads there (TD_BannerRegs; the menu prints the banner itself, under its own handler); else the stock line.
@@ -22,7 +22,7 @@
 ; Code in reclaimed tape space $FB97-$FCD0 (tape-only routines: called only from tape code at $F8A1-$F8D6 and from the tape
 ; code tdrive.s already reclaimed). Zero page $FB-$FE: no program is running yet.
 
-.import iec_listen, iec_second, iec_unlsn
+.import chk_listen, iec_second, iec_unlsn
 
 ST    = $90
 N     = $FB                 ; the number being tried for an automatic unit
@@ -153,7 +153,7 @@ name:   ldx UNIT
 probe:  lda #0
         sta ST
         lda N
-        jsr iec_listen
+        jsr chk_listen          ; (iec_listen, unless DATA is stuck low: then DEVICE NOT PRESENT at once, tdrive.s)
         lda ST
         bmi @none               ; nothing on the bus at all
         lda #$6F

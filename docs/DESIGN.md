@@ -1637,3 +1637,38 @@ generator and every copied file are gone, and `firmware/UPSTREAM` names the `tdr
 The branch commit that goes with this (`fff15d22`) changes only comments and docs that pointed at the patch; the firmware and the C64
 headers are byte-identical to the 0.9.0.82 patch's, so REV stays 82. Tested: `make test` against the branch checkout and against the
 fetched tree. Not on hardware (nothing that runs changed).
+## 72. A stuck DATA line no longer holds up the bus probe (0.9.0.83; host tests; not on hardware)
+
+**Seen on hardware** (owner, 2026-12-14, a real C64, nothing plugged into the serial port): every TDrive launch sat for minutes in the
+TR menu's bus probe (section 37). `PRINT PEEK(56576) AND 192` gave 0. The C64 holds its own CLOCK line low while idle, so 128 is normal there,
+and the 0 means the DATA input reads low with no device on the bus: a fault inside the machine (the 7406 that drives the port, or CIA 2's
+PA7). The stock firmware never probes the bus, so it showed nothing wrong. An EEPROM mix-up was suspected first, since a Multi IO build had
+just run: its migration rewrites the stored default Special IO (byte 6) to `IOH_MultiIO` = 14, which this build's list reads as
+TDrive+Swift+REU. That changes the default handler, but nothing the probe reads: the probe's only stored values are the `U0>` pins
+(EEPROM 4235-4236), and `tdrive_set_devices()` drops anything outside 8-30.
+
+**Why the probe waited.** Every probe is `LISTEN n` + `SECOND $6F`. The stock LISTEN (`ISOUR`, `$ED40`) takes DATA low after ATN for "a
+device is there", releases CLOCK and then waits for DATA to go high (the listener is ready) with no time-out (`$ED5A`). With DATA
+held low by a fault, that wait lasts as long as the fault does. Between transactions (ATN up, nobody addressed) every device lets go
+of DATA, so DATA low at that moment is a fault, not a drive.
+
+**The check.** Before each LISTEN, all three probes let go of DATA themselves (the KERNAL leaves it released anyway) and read `$DD00` until two
+reads agree, for up to about 1 s. The time is generous because a 1541 switched on together with the C64 can hold DATA through its own reset. DATA
+up: the probe goes on as before (one read on a healthy bus). Still low: no LISTEN, and the number counts as free, as on an empty bus. So with
+a stuck line the drives get 8 and 9 after about 2 s, with nothing probed.
+* The TR menu's probe (`TDriveProbe` in the `tdrive` branch's `MainMenu.asm`, `TDriveDataUp`; 200 x 256 rounds of 19 cycles, coded on `$DD00` directly since
+  the menu runs on whatever KERNAL the C64 has) offers such a number with `$40` added (`TD_ProbeStuck`, 72-94: no clash with 8-30 or the
+  end marker `$FF`). `TDrive_ProbeStep()` (`IOH_TDrive.c`) strips it, and `TD_ProbeFinish()` says on the serial port that the DATA line is held low and
+  that `U0>` pins the numbers.
+* The KERNAL's scan on the first disk access (`bus_scan`, `patches/vcall.inc`) and the banner's probe (`patches/tdbanner.s`) share
+  `data_up` in `patches/tdrive.s` (128 x 256 rounds of ~31 cycles through the stock `DATAHI` `$EE97` and `DEBPIA` `$EEA9`, byte-identical
+  on all five whitelisted ROMs). The banner calls it through `chk_listen` (`iec_listen`, or ST `$80` through `UDST` `$FE1C`), which costs
+  the banner area no bytes (it has two left). The tape space now holds 677 of 683 bytes (666 without the DMA requests).
+* Not covered: the agent's scan (`tdrive/tdrive_vec.c` on the branch, plain TR and "TDrive Agent"), which drives LISTEN through mailbox round trips.
+  A stuck line still holds it up.
+
+Pinned numbers (`U0>`) were never affected: a unit with a fixed number is not probed, and the KERNAL sends its devices to the mailbox, not
+the bus. Tests: `tests/test_bus_scan.py` (new: `bus_scan` in py65 with a mailbox model) and `tests/test_menuprobe.py` (new: the menu's
+routine, taken from the tree's `MainMenu.asm` as `menuprobe_vice.py` takes it (now down to `TDriveDataUp`'s `rts`) and assembled with ACME, in py65 with a model of `$DD00`) cover an empty bus, real drives, a DATA line that comes up late and one
+that never does (`make test-busscan`). `tests/test_banner.py` covers the same cases for the banner, and `tests/fw_host` the `$40` numbers.
+The VICE runs (`make test-menuprobe`, `scan`, `variant`) check that nothing changes with true-drive 1541s on a healthy bus.
