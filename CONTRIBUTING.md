@@ -25,7 +25,8 @@ Every change comes with tests, in the same pull request:
 
 * a bug fix gets a test that fails without the fix;
 * a feature gets tests for its normal path, its limits and its error cases;
-* firmware glue (`firmware/IOH_TDrive.c`) is exercised by `tests/fw_host`, the portable engine (`d64/`) by `tests/test_*.py`, the 6502 patches by the
+* the firmware lives on the `tdrive` branch of wesbiggs/TeensyROM: its glue (`IOH_TDrive*.c`) is exercised by `tests/fw_host`, the drive and
+  the engine (`tdrive/`, `Source/Teensy/DiskImage`) by `tests/test_*.py`, the 6502 patches by the
   VICE runs (`tools/tdrive_mock.py`) and, where VICE is not available, a simulator or a model (see `tests/test_reset_hook.py`, `tests/test_tdconfig.py`);
 * a C64 program (`util/`, `tests/basic/`, `tests/asm/`) needs a way to check it on the host if at all possible, and a note in its README on how to check it on hardware.
 
@@ -35,14 +36,16 @@ Run `make test` before pushing (about 4 minutes; needs `cc65`, VICE with its ROM
 ## Rules that have bitten before
 
 * **No Commodore ROM bytes in the repository.** Only patches, built onto your own dump (`make build/kernal-tr.bin STOCK=...`). `build/` stays ignored.
-* **`d64/` must stay portable C99 that also compiles as C++** (the firmware compiles it inside the `.ino`). `make` and `tests/fw_host/run.py` check this.
+* **The drive and engine (`tdrive/`, `Source/Teensy/DiskImage`) stay portable C99 that also compiles as C++** (the firmware compiles them inside
+  the `.ino`). `make` and `tests/fw_host/run.py` check this.
 * **Bus-handler code must be short and use fast RAM.** The IO1/IO2 handlers answer the C64 within one cycle; never add work before the data lines are
   driven, and keep anything the bus ISR touches in `vio_hot_t`. See "Gotchas" in `CLAUDE.md`.
 * **Anything not reachable from the bus ISR is `VD_COLD`** (flash).
 * **The mailbox is not live during BASIC init**; do not call it from reset code.
-* **Firmware version:** any change to firmware behaviour (`d64/`, `firmware/`, the patch edits, a new upstream base) bumps `firmware/REV` (the build tags the
-  version `tdrive-<REV>`), and you regenerate the patch with
-  `tools/make_tr_patch.sh /path/to/pristine/TeensyROM` and check it with `git apply --check` on a clean upstream checkout.
+* **Firmware changes go on the TeensyROM `tdrive` branch**; then `firmware/UPSTREAM` here moves to that commit (test first with
+  `make TR=/path/to/TeensyROM test`). Any change to firmware behavior (the branch, `patches/`, `vector/`) bumps `firmware/REV` (the build tags the
+  version `tdrive-<REV>`). After a change to `patches/` or `vector/`, `make tr-headers TR=/path/to/TeensyROM` writes the generated `td_kpatch.h`
+  and `td_agent.h` into that checkout to commit on the branch; `make test` fails while they differ (`test-tr-headers`).
 * A hook that overwrites bytes at an entry point of the stock KERNAL must be checked against every fall-through into those bytes.
 * Names are PETSCII inside the C code; the glue converts to and from ASCII for the host file system.
 

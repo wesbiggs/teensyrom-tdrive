@@ -160,7 +160,7 @@ DMA_ADDR = 0xC3                    # VIO_DMA_ADDR: the caller's load address
 DMA_WRITE_FN = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_uint16, ctypes.POINTER(ctypes.c_uint8), ctypes.c_uint16)
 DMA_READ_FN = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_uint16, ctypes.POINTER(ctypes.c_uint8), ctypes.c_uint16)
 BUSY, OK, NOTMINE, SCANREQ = 0x80, 0x5A, 0xA5, 0x3C
-WIN_SIZE = 128                                    # VIO_WIN: the IO2 window at $DF80 (d64/tdrive_io.h)
+WIN_SIZE = 128                                    # VIO_WIN: the IO2 window at $DF80 (tdrive/tdrive_io.h)
 
 
 class VIO:
@@ -308,7 +308,7 @@ class VIO:
 
 
 class VVec:
-    """the vector engine (d64/tdrive_vec.c) on top of a VIO: answers the agent's VV_C_VEC / VV_C_CONT, anything else goes to vio_poll"""
+    """the vector engine (tdrive/tdrive_vec.c) on top of a VIO: answers the agent's VV_C_VEC / VV_C_CONT, anything else goes to vio_poll"""
     C64, C128 = 0, 1                  # VV_M_*: the machine whose KERNAL the agent hooks
     def __init__(self, io, base, machine=0):
         self.e = ctypes.create_string_buffer(LIB.vvec_sizeof())

@@ -1,31 +1,26 @@
 #!/usr/bin/env python3
-"""Compile firmware/IOH_TDrive.c against host stubs and run it; then check the images it wrote with c1541.
+"""Compile the TeensyROM tree's IOH_TDrive.c (the tdrive branch; tools/trtree.py) against host stubs and run it; then check the
+images it wrote with c1541. It uses the tree's own td_kpatch.h, so the KERNAL check below also catches a header out of step with patches/.
 
 usage: run.py [STOCK.bin]   with a stock KERNAL the patched image the glue builds from it (TD_KernalImage) is compared with
                             tools/build.py's; without one (or with a ROM the glue does not know) only the other KERNAL checks run"""
 import pathlib, shutil, subprocess, sys, tempfile
 
-SHARED = {"d64.c", "d64.h", "DiskImage.h", "WriteBack.h"}   # copies of TeensyROM's Source/Teensy/DiskImage (tools/make_tr_patch.sh checks)
-
 ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
+sys.path.insert(0, str(ROOT / "tools"))
+from trtree import tr, COMMON
+TR = tr()
 tmp = pathlib.Path(tempfile.mkdtemp())
 try:
-    # build tree mirrors the firmware layout: Common/IO_Handlers/IOH_TDrive.c + Common/tdrive/*.c, and the shared disk image
-    # engine (d64.c, d64.h, DiskImage.h) in Source/Teensy/DiskImage, where the patch finds it in the TeensyROM tree
-    base, di = tmp / "Source/Teensy/MinimalBoot/Common", tmp / "Source/Teensy/DiskImage"
-    (base / "IO_Handlers").mkdir(parents=True); (base / "tdrive").mkdir(); di.mkdir(parents=True)
-    shutil.copy(ROOT / "firmware/IOH_TDrive.c", base / "IO_Handlers/glue.c")
-    shutil.copy(ROOT / "firmware/IOH_TDriveSwift.c", base / "IO_Handlers/swift.c")
-    shutil.copy(ROOT / "firmware/IOH_TDriveREU.c", base / "IO_Handlers/tdreu.c")
-    shutil.copy(ROOT / "firmware/IOH_TDriveSwiftREU.c", base / "IO_Handlers/swiftreu.c")
-    shutil.copy(ROOT / "firmware/IOH_TDriveAgent.c", base / "IO_Handlers/agent.c")
-    for f in (ROOT / "d64").iterdir():
-        if f.name in SHARED: shutil.copy(f, di / f.name)
-        elif f.suffix in (".c", ".h"): shutil.copy(f, base / "tdrive" / f.name)
-    vh = base / "tdrive/tdrive.h"                                       # as tools/make_tr_patch.sh rewrites it
-    vh.write_text(vh.read_text().replace('#include "d64.h"', '#include "../../../DiskImage/d64.h"'))
-    subprocess.run([sys.executable, "-I", str(ROOT / "tools/build.py"), "--table", str(base / "tdrive/td_kpatch.h")], check=True)
-    subprocess.run([sys.executable, "-I", str(ROOT / "tools/build_agent.py"), str(base / "tdrive/td_agent.h")], check=True)
+    # the tree's layout: Common/IO_Handlers/IOH_TDrive*.c, Common/tdrive/ (generated headers included) and Source/Teensy/DiskImage
+    base, di = tmp / COMMON, tmp / "Source/Teensy/DiskImage"
+    (base / "IO_Handlers").mkdir(parents=True); di.mkdir(parents=True)
+    for src, dst in (("IOH_TDrive.c", "glue.c"), ("IOH_TDriveSwift.c", "swift.c"), ("IOH_TDriveREU.c", "tdreu.c"),
+                     ("IOH_TDriveSwiftREU.c", "swiftreu.c"), ("IOH_TDriveAgent.c", "agent.c")):
+        shutil.copy(TR / COMMON / "IO_Handlers" / src, base / "IO_Handlers" / dst)
+    shutil.copytree(TR / COMMON / "tdrive", base / "tdrive")
+    for f in (TR / "Source/Teensy/DiskImage").iterdir():
+        if f.suffix in (".c", ".h"): shutil.copy(f, di / f.name)
     stock = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else None
     kstock, kpatched = tmp / "kstock.bin", tmp / "kpatched.bin"
     if stock and stock.exists():

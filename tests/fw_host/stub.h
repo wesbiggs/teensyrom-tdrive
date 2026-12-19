@@ -1,4 +1,4 @@
-// Minimal stand-ins for the Teensy/TeensyROM environment so firmware/IOH_TDrive.c can be
+// Minimal stand-ins for the Teensy/TeensyROM environment so IOH_TDrive.c (the TR tree's IO_Handlers/) can be
 // compiled and exercised on the host. NOT the real headers: this checks the glue's logic
 // and C++ validity, not the Teensy toolchain build.
 #pragma once

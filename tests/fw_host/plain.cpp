@@ -1,5 +1,5 @@
-// Host test for the plain TeensyROM's TDrive (built with -DPLAIN_TR: no Fab04_* at all): firmware/IOH_TDrive.c without its KERNAL
-// parts plus firmware/IOH_TDriveAgent.c, driven through the IO1 / IO2 handlers as the 6502 agent would (docs/DESIGN.md 53).
+// Host test for the plain TeensyROM's TDrive (built with -DPLAIN_TR: no Fab04_* at all): IOH_TDrive.c (the TR tree's IO_Handlers/) without its KERNAL
+// parts plus IOH_TDriveAgent.c (the TR tree's IO_Handlers/), driven through the IO1 / IO2 handlers as the 6502 agent would (docs/DESIGN.md 53).
 #include "stub.h"
 #include <unistd.h>
 
@@ -20,8 +20,8 @@ bool USBFileSystemWait() { return fs_::exists(firstPartition.root); }
 volatile uint8_t BtnPressed = 0;
 bool (*fBusSnoop)(uint16_t Address, bool R_Wn) = nullptr;
 
-#include "IO_Handlers/glue.c"   // = firmware/IOH_TDrive.c
-#include "IO_Handlers/agent.c"  // = firmware/IOH_TDriveAgent.c
+#include "IO_Handlers/glue.c"   // = IOH_TDrive.c (the TR tree's IO_Handlers/)
+#include "IO_Handlers/agent.c"  // = IOH_TDriveAgent.c (the TR tree's IO_Handlers/)
 
 static int fails = 0;
 static void check(const char *what, bool ok) { printf("%s %s\n", ok ? "PASS" : "FAIL", what); if (!ok) fails++; }

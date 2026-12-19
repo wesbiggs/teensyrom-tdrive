@@ -1,5 +1,5 @@
 #include <fstream>
-// Host test for firmware/IOH_TDrive.c: drives it exactly like the 6502 would, through the
+// Host test for IOH_TDrive.c (the TR tree's IO_Handlers/): drives it exactly like the 6502 would, through the
 // IO1/IO2 handlers (the ISR entry points) and the polling handler.
 #include "stub.h"
 #include <unistd.h>
@@ -113,7 +113,7 @@ void DmaStubRun()
     DMA_State.v = DMA_S_TransferComplete; StubHeldCycle();
 }
 
-#include "glue.c"          // = firmware/IOH_TDrive.c (../tdrive/*.c and ../../../DiskImage laid out by run.py)
+#include "glue.c"          // = IOH_TDrive.c (the TR tree's IO_Handlers/) (../tdrive/*.c and ../../../DiskImage laid out by run.py)
 
 // stand-ins for IOH_Swiftlink.c: record which entry points the combined handler reaches
 static int g_sw_io1 = 0, g_sw_init = 0, g_sw_poll = 0, g_sw_cycle = 0; static uint8_t g_sw_last = 0xEE;
@@ -121,7 +121,7 @@ void InitHndlr_SwiftLink() { g_sw_init++; }
 void IO1Hndlr_SwiftLink(uint8_t a, bool) { g_sw_io1++; g_sw_last = a; }
 void PollingHndlr_SwiftLink() { g_sw_poll++; }
 void CycleHndlr_SwiftLink(bool) { g_sw_cycle++; }
-#include "IO_Handlers/swift.c"   // = firmware/IOH_TDriveSwift.c
+#include "IO_Handlers/swift.c"   // = IOH_TDriveSwift.c (the TR tree's IO_Handlers/)
 
 // stand-ins for IOH_REU.c and KernalCheck: the REU's registers (command = offset 1: bit 7 execute, bit 4 "no $FF00 wait") and
 // what it does to fBusSnoop, as the real IO2Hndlr_REU / REU_FF00_W_Check do
@@ -150,9 +150,9 @@ bool KernalCheck(uint16_t a, bool r)
     if ((st >= DMA_S_ActiveReady && st <= DMA_S_TransferComplete) || st == DMA_S_StartDisable) g_kc_held++;
     return g_kc_takes_kernal && r && a >= 0xE000; }   // takes $E000-$FFFF reads when asked
 bool (*KernalCheckArm())(uint16_t, bool) { HIRAM_State = HIRAM_State_Unknown; return &KernalCheck; }   // a C64
-#include "IO_Handlers/tdreu.c"      // = firmware/IOH_TDriveREU.c
-#include "IO_Handlers/swiftreu.c"   // = firmware/IOH_TDriveSwiftREU.c
-#include "IO_Handlers/agent.c"      // = firmware/IOH_TDriveAgent.c ("TDrive Agent" on the TR+; tests/fw_host/plain.cpp drives it)
+#include "IO_Handlers/tdreu.c"      // = IOH_TDriveREU.c (the TR tree's IO_Handlers/)
+#include "IO_Handlers/swiftreu.c"   // = IOH_TDriveSwiftREU.c (the TR tree's IO_Handlers/)
+#include "IO_Handlers/agent.c"      // = IOH_TDriveAgent.c (the TR tree's IO_Handlers/) ("TDrive Agent" on the TR+; tests/fw_host/plain.cpp drives it)
 
 static int fails = 0;
 static void check(const char *what, bool ok) { printf("%s %s\n", ok ? "PASS" : "FAIL", what); if (!ok) fails++; }

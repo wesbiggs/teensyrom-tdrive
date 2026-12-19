@@ -13,7 +13,7 @@ answered from the drive as well (the name and the blocks in the IO2 window at $D
 layout picks the TDrive handler: "kernal" (the TR+ KERNAL build: registers at $DE10, ID bytes $D6 $64 at $DE19/$DE1A), "agent" (the
 TDrive agent: registers at $DF00, IDs at $DF09/$DF0A, IO1 $DE08-$DEFF the agent's code, which the program must never write) or None
 (no TDrive handler: no IDs, and any write to $DE00-$DFFF fails the run). The device numbers in mem are given at the KERNAL build's
-$DE16/$DE17 and moved to the layout's registers. Under the agent the bus scan is modelled as d64/tdrive_vec.c and d64/tdrive_io.c do it:
+$DE16/$DE17 and moved to the layout's registers. Under the agent the bus scan is modelled as tdrive/tdrive_vec.c and tdrive/tdrive_io.c do it:
 real = the numbers a real drive answers at; the units' numbers are provisional until VIO_SCAN / VIO_FREE (the program's own scan) or,
 failing that, the engine's own scan at the first OPEN; an OPEN that reaches a real drive is an error ("not modelled") unless
 real_open is True: then the drive object answers it (a test whose drive plays the real one too, tests/test_tdcopy.py).
@@ -193,7 +193,7 @@ class C64:
         if v in (self.FLOAD_OPEN, self.FLOAD_BLK):
             if not self.fast: m[self.MBXSTAT] = 0xA5; return
             m[self.MBXST] = 0
-            if v == self.FLOAD_OPEN:                    # as fload_open in d64/tdrive_io.c: OPEN on secondary 0, the first two bytes
+            if v == self.FLOAD_OPEN:                    # as fload_open in tdrive/tdrive_io.c: OPEN on secondary 0, the first two bytes
                 self.fast_opens += 1
                 self.drive.close(self.FL)
                 name = bytes(m[self.WIN:self.WIN + m[self.MBXLEN]]).decode("latin1")
