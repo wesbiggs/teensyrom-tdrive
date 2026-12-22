@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.9.0.84 (not released)
+
+### Changed
+- **TDrive follows TeensyROM's Multi IO layout.** The agent is linked at `$DE0A` (was `$DE08`, on Passport MIDI's registers) and its
+  mailbox is at IO2 `$DF40-$DF47` (was `$DF00`, on the REU's), so it can run beside SwiftLink, Passport MIDI, the REU and the USB mouse.
+  After a reset, `SYS 56854` installs it (was `SYS 56852`). The KERNAL build's mailbox moves to `$DE0A` (was `$DE10`): the SD unit's
+  number is `PEEK(56848)`, the USB unit's `PEEK(56849)`.
+- **The mailbox has no ID bytes any more.** A TDrive handler is found by Multi IO's descriptor at `$DF38` (`TR`, then the running set),
+  which the standalone TDrive handlers answer too. The KERNAL's gate and reset hook, the menu's PRG loader, the C128 boot ROM, TDrive
+  Config and TDCOPY read it. Rebuild `kernal-tr.bin` for `/TDrive/kernal.bin` and any KERNAL in a ROM socket. Host tests;
+  **not on hardware**. `docs/DESIGN.md` section 73.
+
 ## v0.9.0.83
 
 ### Fixed

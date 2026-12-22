@@ -24,6 +24,7 @@ import socket, struct, subprocess, sys, time, threading, queue
 
 MBX = 0xC800
 WIN = 0xCA00                      # IO2 window (RAM here)
+MIO = 0xC838                      # TeensyROM Multi IO's descriptor ($DF38 on hardware; the Makefile's -D MIO_ID): "TR" while a TDrive handler answers
 CMD, ARG, DATA, STAT, ST, LEN, DEV0, DEV1 = (MBX + i for i in range(8))
 (C_LISTEN, C_TALK, C_SECOND, C_TKSA, C_CIOUT, C_ACPTR, C_UNLSN, C_UNTLK) = range(1, 9)
 NOT_MINE = 0xA5                   # STAT answer tokens (see tdrive/tdrive_io.h)
@@ -341,7 +342,7 @@ def main(kernal, scenario="basic", vecprg=None):
         service.jump = jump_settle
 
         mw(MBX, [0] * 5)
-        mw(MBX + 9, [0xD6, 0x64])               # the ID registers (VIO_ID0 / VIO_ID1): the KERNAL's reset hook asks for the TR menu
+        mw(MIO, [0x54, 0x52, 0x20, 0, 0, 0])    # the descriptor: "TR", TDrive KERNAL; the KERNAL's reset hook asks for the TR menu
         cp = m.req(0x12, struct.pack("<HHBBBB", CMD, CMD, 1, 1, 2, 0))  # store checkpoint on CMD
         cp_num = struct.unpack_from("<I", cp[2], 0)[0]
         time.sleep(0.5); service(1.0)       # boot
@@ -404,7 +405,7 @@ def main(kernal, scenario="basic", vecprg=None):
             # --- util/tdcopy: copy from the real 1541 (8) to the SD drive (9), then the other directions ---
             def tdcopy(sel, replace, expect, src="", dst=""):
                 m.keys('RUN\r'); service(1.5); m.keys('F'); service(0.5)                # the menu: F = files
-                m.keys(src + '\r'); service(0.5); m.keys(dst + '\r'); service(0.5)     # default units: 8 -> 9 (PEEK(56854) says the SD is 9)
+                m.keys(src + '\r'); service(0.5); m.keys(dst + '\r'); service(0.5)     # default units: 8 -> 9 (PEEK(56848) says the SD is 9)
                 for _ in range(40):                       # the directory is read from the true-drive 1541
                     service(1.0, limit=3)
                     if any("COPY: A=ALL" in r for r in m.screen()): break
@@ -508,10 +509,10 @@ def main(kernal, scenario="basic", vecprg=None):
             n0 = len(log)
             run('SYS64738\r', "SYS64738", limit=2)                             # waits for the Teensy's reset: never idle
             check("SYS64738: VIO_MENU sent (calls %r)" % [e[0] for e in log[n0:]], [e[0] for e in log[n0:]] == [16] and menu["asked"] == 1)
-            m.write(MBX + 9, [0x10, 0x03])          # no ID (the menu's handler during a launch): the stock cold start
+            m.write(MIO, [0x10, 0x03])          # no descriptor (the menu's handler during a launch): the stock cold start
             jump_settle(0xFCE2)   # what a reset does; no `go` while VICE runs (it leaves the monitor stopping after every command)
             check("reset without the ID: the stock cold start, banner and READY.", banner in m.screen() and any("READY." in r for r in m.screen()))
-            m.write(MBX + 9, [0xD6, 0x64])          # the TDrive handler again (the launch is over)
+            m.write(MIO, [0x54, 0x52])          # the TDrive handler again (the launch is over)
             run('LOAD"$",8\r', "SEARCHING FOR $"); run('LIST\r', '0 "MOCKDISK')      # the drive still answers after it
             return 0 if ok else 1
 
@@ -684,9 +685,9 @@ def main(kernal, scenario="basic", vecprg=None):
             while not menu["asked"] and time.time() < t_end: service(0.1, limit=0.5)   # waits for the reset after VIO_MENU: never idle
             service(0.2)
             check("tdsuite: 0 asks for the TR menu (calls %r)" % [e[0] for e in log[n0:]], 16 in [e[0] for e in log[n0:]] and menu["asked"] == 1)
-            m.write(MBX + 9, [0x10, 0x03]); jump_settle(0xFCE2)
+            m.write(MIO, [0x10, 0x03]); jump_settle(0xFCE2)
             check("tdsuite: then the reset, banner and READY.", banner in m.screen() and any("READY." in r for r in m.screen()))
-            m.write(MBX + 9, [0xD6, 0x64]); menu["asked"] = 0
+            m.write(MIO, [0x54, 0x52]); menu["asked"] = 0
             run('OPEN15,8,15,"CD:/MOCK.D64":CLOSE15\r')                       # the suite ends at the card root
             run('PRINT CHR$(147)\r')                                            # no banner left for the later SYS64738 check
 
@@ -744,22 +745,22 @@ def main(kernal, scenario="basic", vecprg=None):
         check("SYS64738: VIO_MENU sent, nothing else (calls %r)" % [e[0] for e in log[n0:]], [e[0] for e in log[n0:]] == [16] and menu["asked"] == 1)
         check("SYS64738: the KERNAL waits for the reset (no banner, no READY.)", not any("38911" in r for r in m.screen()))
         # without the ID (the TR menu's handler during a launch, or no TDrive) the cold start is the stock one
-        m.write(MBX + 9, [0x10, 0x03])          # what the menu's $DE19/$DE1A hold after a tune with init $1003
+        m.write(MIO, [0x10, 0x03])          # not "TR" (the menu's handler leaves $DF38 unanswered)
         jump_settle(0xFCE2)   # through the RESET vector's target, as a reset (not the monitor's reset command, nor a `go` while VICE runs: both leave it stopping after every command)
         check("reset without the ID: banner and READY. (calls %r)" % [e[0] for e in log[n0 + 1:]],
               banner in m.screen() and any("READY." in r for r in m.screen()) and menu["asked"] == 1)
-        m.write(MBX + 9, [0xD6, 0x64])          # the TDrive handler again (the launch is over)
+        m.write(MIO, [0x54, 0x52])          # the TDrive handler again (the launch is over)
         run('LOAD"$",8\r', "SEARCHING FOR $"); run('LIST\r', '0 "MOCKDISK')      # the drive still answers after it
         run('NEW\r')
 
         # --- no TDrive handler (no ID: no TR, another Special IO, a KERNAL in a ROM socket): nothing written to the mailbox, the real
         #     bus at once (td_here), not after vcall's ~1 s time-out per call ---
         n0 = len(log)
-        m.write(MBX + 9, [0xDE, 0xDE]); m.write(MBX, [0x77, 0x55]); m.write(MBX + 5, [0x33])
+        m.write(MIO, [0xDE, 0xDE]); m.write(MBX, [0x77, 0x55]); m.write(MBX + 5, [0x33])
         run('LOAD"X",8\r', "DEVICE NOT PRESENT")
         check("no ID: no mailbox command, CMD/ARG/LEN untouched (calls %r, %r)" % ([e[0] for e in log[n0:]], m.read(MBX, 6)),
               len(log) == n0 and m.read(MBX, 2) == b"\x77\x55" and m.read(MBX + 5, 1) == b"\x33")
-        m.write(MBX + 9, [0xD6, 0x64]); m.write(MBX, [0, 0])
+        m.write(MIO, [0x54, 0x52]); m.write(MBX, [0, 0])
         run('LOAD"$",8\r', "SEARCHING FOR $"); run('LIST\r', '0 "MOCKDISK')      # and with the ID back, the drive again
         run('NEW\r')
 

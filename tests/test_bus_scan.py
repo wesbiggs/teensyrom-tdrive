@@ -22,7 +22,7 @@ with tempfile.TemporaryDirectory() as t:
     subprocess.run([sys.executable, "-I", str(ROOT / "tools/build.py"), str(t / "stock.bin"), str(t / "k.bin")], check=True, capture_output=True)
     img = (t / "k.bin").read_bytes()
 
-CMD, ARG, DATA, STAT, MST, ID0, ID1 = 0xDE10, 0xDE11, 0xDE12, 0xDE13, 0xDE14, 0xDE19, 0xDE1A
+CMD, ARG, DATA, STAT, MST, ID0, ID1 = 0xDE0A, 0xDE0B, 0xDE0C, 0xDE0D, 0xDE0E, 0xDF38, 0xDF39   # ID0/ID1: Multi IO's descriptor "TR"
 C_LISTEN, C_SECOND, C_UNLSN, C_SCAN, C_FREE = 1, 3, 7, 14, 15
 OK, NOTMINE, SCAN = 0x5A, 0xA5, 0x3C
 ST = 0x90
@@ -36,12 +36,12 @@ class Teensy(list):
         super().__init__(data); self.need = need; self.scanning = self.scanned = False; self.free = []; self.log = []
         self.stat = 0x80; self.data = 0
     def __getitem__(self, i):
-        if i == ID0: return 0xD6
-        if i == ID1: return 0x64
+        if i == ID0: return 0x54
+        if i == ID1: return 0x52
         if i == STAT: return self.stat
         if i == DATA: return self.data
         if i == MST: return 0
-        if 0xDE00 <= i < 0xE000: return 0xDE
+        if 0xDE00 <= i < 0xE000: return i >> 8
         return list.__getitem__(self, i)
     def __setitem__(self, i, v):
         if i == CMD:

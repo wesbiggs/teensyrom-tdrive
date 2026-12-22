@@ -3,7 +3,7 @@
 ## What this is
 A replacement C64 KERNAL (the machine's own ROM, read by DMA and patched in memory by the firmware; or `sd:/TDrive/kernal.bin`) that the **TeensyROM+ (TR+)** serves live, plus the Teensy-side firmware that makes
 the SD card and the USB drive behave as IEC drives backed by `.d64` / `.d71` / `.d81` images. KERNAL serial calls for those devices go to
-a mailbox (IO1 `$DE10` registers + a 128-byte IO2 window at `$DF80`) instead of the bit-banged bus; any other device number still uses the
+a mailbox (IO1 `$DE0A` registers since 0.9.0.84, `$DE10` before, + a 128-byte IO2 window at `$DF80`) instead of the bit-banged bus; any other device number still uses the
 real IEC code, so physical drives keep working. LOAD/SAVE have block-transfer fast paths. Device numbers are automatic (SD first, USB
 second, the first free numbers from 8 up: the KERNAL probes the real bus on the first disk access of a run) or fixed from BASIC with
 `OPEN15,8,15,"U0>"+CHR$(n)` (kept in EEPROM, `CHR$(0)` = automatic, no reflash). Names and `CD` take paths: `LOAD"$/GAMES/G.D64",8`.
@@ -122,7 +122,7 @@ Firmware integration and usage: `firmware/README.md`.
   0.9.0.74: aliases in `/tdrive-config.txt` (TDrive Config writes what its browser shows): the Alt button resolves each path component (`TD_ResolvePath`, also in remote set),
   and `!STATE`'s first line is in aliases (`TD_C64Path`) so TDrive Config's `*` matches (docs/DESIGN.md 63). fw_host; **not on hardware**.
 * 0.9.0.48: **a TDrive KERNAL in the machine itself** (an EPROM, a MEGA65 C64 core's KERNAL file; asked for the MEGA65 by Boris Schneider-Johne; docs/DESIGN.md 45). No separate build.
-  KERNAL: `vcall` writes nothing to the mailbox unless `td_here` reads ID0 `$DE19` = `$D6` (4 tries, so a late answer does not hand a transaction to the real bus);
+  KERNAL: `vcall` writes nothing to the mailbox unless `td_here` reads `T` at TeensyROM Multi IO's descriptor `$DF38` (ID0 `$DE19` = `$D6` until 0.9.0.83) (4 tries, so a late answer does not hand a transaction to the real bus);
   hooks leave ARG in `$A7` and `vcall` writes `MBX_ARG` after the check; `open_named` checks before filling the window/LEN. Reason beyond speed: under the TR menu's handler
   `$DE11`/`$DE15` are `rwRegMIDISettings`/`rwRegTimezone`, which a write stores in EEPROM. Firmware: `TD_KernalPatchPresent` (DMA image already holds every patch run) = this build's
   KERNAL resident: nothing served, menu probe kept; banner tag but other bytes = another revision: nothing served, no menu probe (`tdNoMenuProbe`); unknown ROM / failed DMA: no probe either.
@@ -186,13 +186,13 @@ Firmware integration and usage: `firmware/README.md`.
   (`kernal-tr-nodma.bin` still byte-identical). Glue: `TD_DmaRead`, under `Fab04_TDriveDMALoad` as the write. `test_vio`, `fw_host` (both builds; run it as a non-root user: as root the
   read-only `S:` check fails and stops the run, before this change too), VICE `basic` (monitor reads). **Not on hardware**: DMA reads of a running program are the open risk (remote-read note below).
 * **Plain TeensyROM (no TR+) build, started 2026-11-05, VICE only** (docs/DESIGN.md 52-53, branch `plain-tr-vectors`): the KERNAL's RAM vectors point into
-  a 246-byte 6502 **agent** (`vector/tdagent.s`) that the Teensy serves from IO1 (`$DE08`, SwiftLink keeps `$DE00-$DE07`); all logic (OPEN..SAVE, the file
+  a 246-byte 6502 **agent** (`vector/tdagent.s`) that the Teensy serves from IO1 (`$DE0A` since 0.9.0.83, TeensyROM's Multi IO layout: SwiftLink keeps `$DE00-$DE07`, Passport MIDI `$DE08-$DE09`); all logic (OPEN..SAVE, the file
   table, chaining to the old vectors, the bus scan) is C in `tdrive/tdrive_vec.c` (protothread handlers, scripts of GO/POKE/PEEK/CONT). The stock KERNAL stays (tape works).
   CHROUT/CHRIN/GETIN for devices < 4 take a fast path inside the agent. VICE: GeoRAM's page stands in for the served page (`make test-agent`: `agent`, `agentscan` with
   true-drive 1541s); host: `tests/test_vvec.py`. The first try, RAM-resident hooks (`vector/tdvec.s`), is retired (DESIGN 52 has the analysis).
   **Firmware (0.9.0.58, docs/DESIGN.md 54):** `IOH_TDriveAgent.c` ("TDrive" on the plain TR, "TDrive Agent" on the TR+; gate `TDrive_Agent`, shared parts
-  `TDrive_Any`, KERNAL parts still `Fab04_TDrive`) serves the agent from a RAM1 page at IO1 `$DE08` that keeps its writes, registers at IO2 `$DF00`, window `$DF80`;
-  `KERNALPreStart()` runs `TDrive_AgentPreStart()` first; the menu's PRG loader (`PRGLoadStartReloc.s`) calls INSTALL (`$DE14`, A=`$A5`) when `$DF09/$DF0A` read `$D6 $64`,
+  `TDrive_Any`, KERNAL parts still `Fab04_TDrive`) serves the agent from a RAM1 page at IO1 `$DE0A` that keeps its writes, registers at IO2 `$DF40` (clear of the REU and the Multi IO mouse at `$DF30`), window `$DF80`;
+  `KERNALPreStart()` runs `TDrive_AgentPreStart()` first; the menu's PRG loader (`PRGLoadStartReloc.s`) calls INSTALL (`$DE16`, A=`$A5`) when `$DF49/$DF4A` read `$D6 $64`,
   and the engine hooks only vectors still as the ROM set them. Mailbox commands 20 `VV_C_VEC` and 21 `VV_C_CONT` (17-19 are DMA LOAD, SAVE and VERIFY). `tests/fw_host` covers both
   configurations (`plain.cpp`, `-DPLAIN_TR`). Fit vs stock 0.9, measured as 0.9.0.48 before the rebases onto 0.9.0.52, 0.9.0.56 and 0.9.0.57 (same tree, main image): plain TR RAM1 free for locals 122748 -> 116924, RAM2 +8.4 KB, flash code +51 KB;
   TR+ 79868 -> 65820. Since 0.9.0.56 (DESIGN 50) no TDrive data is `DMAMEM`, the agent's `vvecStore` included, so that RAM2 now sits in RAM1 (not re-measured). **Nothing on hardware**; the menu loader change is not run anywhere. (The list entries come after upstream's since 0.9.0.71.)
@@ -204,7 +204,7 @@ Firmware integration and usage: `firmware/README.md`.
   FNBANK `$C7` / BA `$C6` memory, the caller's `$FF00` read once per OPEN/LOAD/SAVE. The re-hook entry is on `$0A00` (BASIC 7's warm start; RUN/STOP+RESTORE's NMI
   jumps through it after RESTOR), not IMAIN: BASIC 7 calls IMAIN with PCRC (`$01`, character ROM instead of I/O), found as a BRK in VICE. Firmware: `TDrive_C128Launch()`
   (called after #98's line in upstream's `LaunchC128BasicPrg()`) turns any TDrive default into the agent for that launch and runs the PreStart; the boot ROM's loader
-  (`C128PrgBoot.asm`, rebuilt by `make_tr_patch.sh`) calls INSTALL. Exit to C128 BASIC needs `SYS 56852`. `make test-agent` runs `agent128` / `agent128scan` (true-drive 1541 at 8):
+  (`C128PrgBoot.asm`, rebuilt by `make_tr_patch.sh`) calls INSTALL. Exit to C128 BASIC needs `SYS 56854`. `make test-agent` runs `agent128` / `agent128scan` (true-drive 1541 at 8):
   BASIC 7's `DIRECTORY`, `DLOAD`, `DSAVE`, `DVERIFY`, `BLOAD`/`BSAVE` in bank 1, `DOPEN`/`DCLOSE`, `DS$`, `COPY`, `RENAME`, `CONCAT`, `SCRATCH`, `COLLECT`, `BOOT` all go through the vectors.
   That found three drive bugs, fixed: `R0:NEW=0:OLD` and `S0:A,0:B` kept the `0:` on later names, and `C0:A=0:A,0:B` (CONCAT) was 63 where a 1541 appends (checked on the true-drive 1541).
   The VICE mock keeps the mailbox at `$3F00/$3F80` mirrored into both RAM banks; reset it by jumping to `$E000`, not with VICE's reset command (its monitor then stops on every request).
@@ -264,7 +264,7 @@ Firmware integration and usage: `firmware/README.md`.
   (901227-03, -02, SX-64 251104-04, C128 C64-mode 325179-01 / 325182-01), lays `TD_KernalPatch` over it (`td_kpatch.h` from `tools/build.py --table`:
   our bytes only, shipped in the patch). Anything else: nothing served, drives off, serial message. Also **`SYS64738` back to the TR menu**:
   `P_FCE2` jumps to `rst_hook` (33 bytes at `$F875-$F8CF`, the cassette IRQ set-up), which sends `VIO_MENU` only after the new read-only
-  ID registers `$DE19/$DE1A` read `$D6 $64` (the menu's handler has SID init bytes there during a launch reset). No off switch (owner's call).
+  ID registers `$DE19/$DE1A` read `$D6 $64` (the menu's handler has SID init bytes there during a launch reset); since 0.9.0.84 the descriptor `$DF38/$DF39` reads `TR`. No off switch (owner's call).
   py65 (`make test-reset`), `test_vio`, `fw_host` (the DMA read patched == `kernal-tr.bin` from the same ROM, unknown / patched / changed ROMs refused,
   `/TDrive/kernal.bin` first), VICE (`basic` ends with `SYS64738` and a reset without the IDs; `make test-variants` runs the five ROMs); firmware builds
   (TR+ main image RAM1 free for locals 66172, padding 25592: unchanged). **Works on a real C64 (owner, 2026-11-02)**: the DMA read of the real chip, the launch reset
@@ -302,7 +302,7 @@ TeensyROM's `tdrive` branch (wesbiggs/TeensyROM; `firmware/UPSTREAM` names the c
   Source/C64/TDriveConfig/tdconfig.asm  TDrive Config (ACME, all machine code, BSS $2200-$51FF; both register layouts (findmb, +mr / MRTAB)); tools/make_util.py assembles it into build/util/"TDrive Config.prg"
   Source/C64/MainMenuCRT/source/MainMenu.asm  the menu's launch-time bus probe (`TDriveProbe`); tests/menuprobe_vice.py runs it from there
 util/            TDCOPY: tdcopy.s (all machine code, BASIC SYS stub at $0801, tables BSS at $2800; tools/make_util.py assembles it, and TDrive Config from the TR tree)
-vector/         the plain-TeensyROM agent: tdagent.s (6502, docs/DESIGN.md 53), agent.cfg (PRG at ld65 -S; VICE build at $DE08 in GeoRAM)
+vector/         the plain-TeensyROM agent: tdagent.s (6502, docs/DESIGN.md 53), agent.cfg (PRG at ld65 -S; VICE build at $DE0A in GeoRAM)
 patches/        ca65 sources overlaid on the stock KERNAL by tools/build.py; segment name P_XXXX = load address
   tdrive.s        serial entry hooks, fast LOAD / VERIFY ($F4C8, window or DMA) / SAVE ($F605, window or DMA), bus scan, code placed in reclaimed tape space $F8E2-$FB8D (677 of 683 bytes used, 666 without DMA; the mailbox gate `td_here` and the scans' DATA check `data_up` included, the build asserts the limit);
                   the cold-start hook `rst_hook` (`JMP` at $FCE2: SYS64738 back to the TR menu) and `shift_run` (`JMP` at $E5EE), code at $F875-$F8CF (79 of 91 bytes)
@@ -336,7 +336,7 @@ build/          generated, git-ignored (kernal images derived from the ROM, libd
 * `make test-tdconfig` — TDrive Config's PRG in py65 against a drive model (skipped without py65; also part of `make test`).
 * `make test-tdcopy` — TDCOPY's PRG in py65 against the real drive code on both units (skipped without py65; also part of `make test`).
 * `make test-menuprobe` — the TR menu's bus probe routine in VICE, 1541s at 8 and 10 (skipped without `acme`; also part of `make test`).
-* `make build/kernal-tr.bin STOCK=/path/to/kernal-901227-03.bin` — hardware image (mailbox `$DE10`, window `$DF80`). `build/kernal-tr-nodma.bin`: the same without the DMA LOAD, SAVE and VERIFY requests (upstream's).
+* `make build/kernal-tr.bin STOCK=/path/to/kernal-901227-03.bin` — hardware image (mailbox `$DE0A`, window `$DF80`). `build/kernal-tr-nodma.bin`: the same without the DMA LOAD, SAVE and VERIFY requests (upstream's).
   `STOCK` defaults to VICE's bundled ROM under Homebrew. `make build/kernal-banner.bin`, `build/kernal-stock.bin` are bring-up images.
 * `make test-tr-headers` (part of `make test`) — builds `td_kpatch.h` and `td_agent.h` from `patches/` and `vector/` and compares them with the TR tree's.
   `make tr-headers TR=/path/to/TeensyROM` writes them into that checkout (commit them on the `tdrive` branch).
@@ -420,7 +420,7 @@ The full `make test`, VICE runs included, works in a cloud session; do not skip 
 2. **Create new images**: done in 0.9.0.24 (`N:FILE.D64,ID` with nothing mounted; docs/DESIGN.md 29), works on hardware, a D81 on a slow USB stick included
    (about 0.8 s against the KERNAL's ~1.6 s mailbox wait).
 3. **BASIC utility** (~40 lines, kept as `.bas` text and converted with `petcat` in the Makefile): list the current directory, pick by number (mount an
-   image, open a folder, `..`), "new image", "unmount", and show the device numbers (`PEEK(56854)`). Much of what it would do is now one `LOAD"$path"`.
+   image, open a folder, `..`), "new image", "unmount", and show the device numbers (`PEEK(56848)` since 0.9.0.84). Much of what it would do is now one `LOAD"$path"`.
 4. **TeensyROM menu integration** (last, only if the BASIC utility feels clumsy): a `Shift-D` hotkey like the existing `Shift-K`
    (KERNAL image) / `Shift-R` (REU) that sets the highlighted file as the disk for device 8/9. Needs changes to the 6502 menu
    (`Source/C64/MainMenuCRT`, ACME) and regenerated headers, and probably an EEPROM map extension that upstream must agree to.

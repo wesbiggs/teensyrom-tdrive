@@ -26,24 +26,24 @@ test-hash: build/kernal-tr.bin README.md
 
 # VICE mock image: mailbox in RAM at $C800 (VICE has no IO1 device to hook)
 build/kernal-td.bin: $(wildcard patches/*.s) tools/build.py
-	python3 -I tools/build.py $(STOCK) $@ -D 'MBX=$$C800' -D 'WIN=$$CA00'
+	python3 -I tools/build.py $(STOCK) $@ -D 'MBX=$$C800' -D 'WIN=$$CA00' -D 'MIO_ID=$$C838'
 
 # without the DMA LOAD request (TD_DMA_LOAD=0: window blocks only, the upstream TeensyROM build; docs/DESIGN.md 49). The VICE scan run uses it.
 build/kernal-tr-nodma.bin: $(wildcard patches/*.s) tools/build.py
 	python3 -I tools/build.py $(STOCK) $@ -D TD_DMA_LOAD=0
 build/kernal-td-nodma.bin: $(wildcard patches/*.s) tools/build.py
-	python3 -I tools/build.py $(STOCK) $@ -D 'MBX=$$C800' -D 'WIN=$$CA00' -D TD_DMA_LOAD=0
-# The agent (docs/DESIGN.md 53), VICE flavour: served from GeoRAM's page at $DE08, mailbox as above
+	python3 -I tools/build.py $(STOCK) $@ -D 'MBX=$$C800' -D 'WIN=$$CA00' -D 'MIO_ID=$$C838' -D TD_DMA_LOAD=0
+# The agent (docs/DESIGN.md 53), VICE flavour: served from GeoRAM's page at $DE0A, mailbox as above
 build/tdagent-vice.prg: vector/tdagent.s vector/agent.cfg patches/mailbox.inc
 	mkdir -p build
-	ca65 -I patches -D 'MBX=$$C800' -D 'WIN=$$CA00' -o build/tdagent-vice.o vector/tdagent.s
-	ld65 -C vector/agent.cfg -S 0xDE08 -o $@ build/tdagent-vice.o
+	ca65 -I patches -D 'MBX=$$C800' -D 'WIN=$$CA00' -D 'MIO_ID=$$C838' -o build/tdagent-vice.o vector/tdagent.s
+	ld65 -C vector/agent.cfg -S 0xDE0A -o $@ build/tdagent-vice.o
 
 # ... and for x128 in 128 mode (docs/DESIGN.md 56): the same agent bytes, the mailbox below $4000 (RAM in the system bank)
 build/tdagent128-vice.prg: vector/tdagent.s vector/agent.cfg patches/mailbox.inc
 	mkdir -p build
 	ca65 -I patches -D 'MBX=$$3F00' -D 'WIN=$$3F80' -o build/tdagent128-vice.o vector/tdagent.s
-	ld65 -C vector/agent.cfg -S 0xDE08 -o $@ build/tdagent128-vice.o
+	ld65 -C vector/agent.cfg -S 0xDE0A -o $@ build/tdagent128-vice.o
 
 test-agent: build/tdagent-vice.prg build/tdagent128-vice.prg build/libd64.dylib   # the agent + the tree's tdrive/tdrive_vec.c in VICE: the stock C64 KERNAL (mock `agent`, `agentscan`) and a C128 in 128 mode (`agent128`, `agent128scan`; skipped without x128)
 	python3 -I tools/tdrive_mock.py $(STOCK) agent build/tdagent-vice.prg

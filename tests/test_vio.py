@@ -53,17 +53,11 @@ class VioTests(unittest.TestCase):
     def test_arg_reads_back(self):
         self.io.w(1, 0x5A); self.assertEqual(self.io.r(1), 0x5A)          # needed by the not-mine path
 
-    def test_offset_8_is_unused(self):
-        # the BORDER register until 0.9.0.63 (the flash is done by DMA now): a gap that keeps ID0/ID1 at $DE19/$DE1A
-        self.assertEqual(self.io.r(8), 0)
-        self.io.w(8, 0xC2); self.assertEqual(self.io.r(8), 0)
-
-    def test_id_registers_are_constant_and_read_only(self):
-        # the KERNAL's reset hook (P_F875 in patches/tdrive.s) asks for the TR menu only after reading these two
-        self.assertEqual((self.io.r(9), self.io.r(10)), (0xD6, 0x64))
-        self.io.w(9, 0); self.io.w(10, 0); self.assertEqual((self.io.r(9), self.io.r(10)), (0xD6, 0x64))
-        self.assertNotIn(0xDE, (0xD6, 0x64))                             # an unanswered read floats to $DE (high byte of $DE19)
-        self.assertEqual(self.io.r(11), 0)                               # past them: nothing
+    def test_eight_registers_then_nothing(self):
+        # CMD..DEV1. Offset 8 was the BORDER register until 0.9.0.63, 9 and 10 the ID bytes $D6 $64 until 0.9.0.83: a TDrive handler is
+        # now found by TeensyROM Multi IO's descriptor at $DF38, which the firmware answers outside this engine
+        for off in (8, 9, 10, 11):
+            self.io.w(off, 0xC2); self.assertEqual(self.io.r(off), 0, off)
 
     def test_window_rw(self):
         for i in range(WIN_SIZE): self.io.win_w(i, i ^ 0xA5)

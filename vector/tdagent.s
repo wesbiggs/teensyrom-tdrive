@@ -166,4 +166,4 @@ end_:
 .assert f_getin - base = 70, error, "VV_OFS_F_GETIN"
 .assert rtsop - base = 241, error, "VV_OFS_RTS"
 .assert NZ = 4, error, "VV_NZ"
-.assert end_ - base <= 248, error, "the agent must fit $DE08-$DEFF (IO1 minus the SwiftLink ACIA)"
+.assert end_ - base <= 246, error, "the agent must fit $DE0A-$DEFF (IO1 minus the SwiftLink ACIA and Passport MIDI)"

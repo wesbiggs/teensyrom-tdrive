@@ -1672,3 +1672,35 @@ the bus. Tests: `tests/test_bus_scan.py` (new: `bus_scan` in py65 with a mailbox
 routine, taken from the tree's `MainMenu.asm` as `menuprobe_vice.py` takes it (now down to `TDriveDataUp`'s `rts`) and assembled with ACME, in py65 with a model of `$DD00`) cover an empty bus, real drives, a DATA line that comes up late and one
 that never does (`make test-busscan`). `tests/test_banner.py` covers the same cases for the banner, and `tests/fw_host` the `$40` numbers.
 The VICE runs (`make test-menuprobe`, `scan`, `variant`) check that nothing changes with true-drive 1541s on a healthy bus.
+
+## 73. TeensyROM's Multi IO layout: the agent and the mailbox move, the ID bytes go (0.9.0.84)
+
+TeensyROM's Multi IO runs several Special IO services at once, and gives each a fixed place in IO1 and IO2: SwiftLink's ACIA at
+`$DE00-$DE07`, Passport MIDI at `$DE08-$DE09`, the REU's registers at `$DF00-$DF0A`, the USB mouse at `$DF30-$DF35`, Multi IO's
+descriptor at `$DF38-$DF3D`, and TDrive's window at `$DF80`.
+
+**The agent.** At `$DE08` it sat on Passport's registers, and its mailbox at `$DF00` on the REU's, so it moved: linked at `$DE0A` (its
+246 bytes fill IO1 from there; the assert in `tdagent.s` is now 246) and its mailbox to IO2 `$DF40-$DF47`, unclaimed in the layout.
+INSTALL is `$DE16` (`SYS 56854`). Its bytes are the same as before apart from the address.
+
+**The descriptor.** Multi IO answers six bytes at `$DF38-$DF3D` whatever its set: `T` `R` ($54 $52), then the running set in the
+layout of EEPROM 4241-4244 (Mask1, Mask2, Cfg1, Cfg2), with Mask1 $20 for either TDrive and Cfg1 $20 set when the agent runs, clear
+when the KERNAL build does (`IOS_DescFill` in TeensyROM's `IOServices.h`). The standalone TDrive handlers answer it too, as that set.
+Since it says that a TDrive handler answers, the mailbox's own ID bytes (`$D6 $64` at +9/+10, `VIO_ID0`/`VIO_ID1`) are gone, and the
+mailbox is the eight registers CMD..DEV1 (`VIO_NREGS` 8).
+* The KERNAL's gate (`td_here`) reads `T` at `MIO_ID` (`$DF38`; `-D MIO_ID` for the VICE mock, `$C838`) up to 4 times, the reset
+  hook (`rst_hook`) `T` twice and `R`. Same bytes as before, only the operands change: the tape space and `P_F875` hold what they did.
+  Under the TR menu's own handler (a launch reset) the menu answers only `$DF7F` in IO2, so `$DF38` floats; that is safer than the
+  old `$DE19/$DE1A`, which there held a SID's init address.
+* The menu's PRG loader and the C128 boot ROM call INSTALL when `TR`, Mask1 $20 and Cfg1 $20 read right; TDrive Config and TDCOPY
+  (`findmb`) take the agent's registers when Cfg1 has $20, else the KERNAL build's.
+* Not covered: a TDrive KERNAL in the machine itself (an EPROM, a MEGA65 core, docs/DESIGN.md 46) under Multi IO without TDrive in
+  its set. The gate sees `TR` and sends the transaction to a mailbox nobody answers, so each serial call waits for vcall's ~1 s
+  time-out (with the agent in the set it would write into the agent's page). Checking Mask1 $20 too would cost about 8 bytes, and
+  the tape space has 6 left. With no Multi IO at all, or another Special IO, the gate still lets the real bus have every call.
+
+**The KERNAL build's mailbox** moves to `$DE0A-$DE11`, the layout's spot. It stayed at `$DE10` while it had ID bytes, which at
+`$DE0A` would have been `$DE13/$DE14`, the TR menu's power-up defaults during a launch reset. `DEV0`/`DEV1` are now `PEEK(56848)`,
+`PEEK(56849)`. Host tests (py65: `test_reset_hook.py`, `test_vcall_gate.py`, `test_bus_scan.py`, `test_tdconfig.py`,
+`test_dmatest.py`); the VICE runs and `c1541`-based tests were not run. Not on hardware yet.
+

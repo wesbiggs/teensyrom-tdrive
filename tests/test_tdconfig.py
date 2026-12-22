@@ -556,12 +556,12 @@ class T(unittest.TestCase):
         self.keys(RET)
         self.assertEqual(self.drive.units[9].mounted, "/games/zork.d64")
 
-    # ---- the TDrive agent (plain TeensyROM; "TDrive Agent" on the TR+): registers at $DF00, IO1 is the agent's code ----
+    # ---- the TDrive agent (plain TeensyROM; "TDrive Agent" on the TR+): registers at $DF40, IO1 is the agent's code ----
     def agent(self, real=(), usb=True):
         self.drive = FakeDrive(make_sd() | {"/tdrive-config.txt": CONFIG.encode()}, {"/usb.d64": IMG} if usb else None)
         self.b = C64(PRG, self.drive, {56854: 8, 56855: 9 if usb else 0, 53280: 14, 53281: 6, 646: 14}, layout="agent", real=real)
         self.assertEqual(self.b.run(), "key", self.b.screen.text())
-        self.assertTrue(all(0xDF00 <= a for a in self.b.io_writes), "nothing written to IO1 (the agent's code)")
+        self.assertTrue(all(0xDF40 <= a for a in self.b.io_writes), "nothing written to IO1 (the agent's code)")
 
     def test_agent(self):
         self.agent()
@@ -574,7 +574,7 @@ class T(unittest.TestCase):
         self.assertGreater(self.b.fast_opens, 0, "the browser's block listings through the agent's registers")
         self.b.press(LEFTARROW, "q")
         self.assertEqual(self.b.run(), "menu")
-        self.assertEqual(self.b.mem[0xDF00], 16, "VIO_MENU at the agent's command register")
+        self.assertEqual(self.b.mem[0xDF40], 16, "VIO_MENU at the agent's command register")
 
     def test_agent_with_a_real_drive_at_8(self):
         # the units' numbers are provisional (8, 9) until a scan; the program scans first, so its OPENs never reach the 1541 at 8
@@ -590,13 +590,22 @@ class T(unittest.TestCase):
         self.assertEqual(self.row(1), "SD 10: (Nothing mounted)")
 
     def test_no_tdrive_handler(self):
-        # another Special IO (or none): no ID bytes, so not one write to IO1 / IO2 (the TR menu's handler keeps EEPROM settings there)
+        # another Special IO (or none): no descriptor at $DF38, so not one write to IO1 / IO2 (the TR menu's handler keeps settings there)
         self.drive = FakeDrive(make_sd())
         self.b = C64(PRG, self.drive, {56854: 8, 56855: 9}, layout=None)
         self.assertEqual(self.b.run(), "end")
         self.assertIn("not active", self.b.screen.text())
         self.assertIn("TDrive Special IO", self.b.screen.text().replace("\n", " "))
         self.assertEqual(self.b.io_writes, [])
+
+    def test_multi_io_without_tdrive(self):
+        # Multi IO with SwiftLink and the REU (Mask1 $06): "TR" at $DF38, but no TDrive in the set, even with Cfg1's Agent bit
+        for desc in ((0x54, 0x52, 0x06, 0, 0, 0), (0x54, 0x52, 0x06, 0, 0x20, 0), (0x54, 0x51, 0x20, 0, 0, 0)):
+            self.drive = FakeDrive(make_sd())
+            self.b = C64(PRG, self.drive, {56854: 8, 56855: 9}, layout=None, desc=desc)
+            self.assertEqual(self.b.run(), "end", desc)
+            self.assertIn("not active", self.b.screen.text())
+            self.assertEqual(self.b.io_writes, [])
 
     def test_too_long_to_save(self):
         cfg = "/a.d64, 1, 1\r\n/b.d64, 2, 2\r\n" + "".join("# %s\r\n" % ("x" * 76) for _ in range(25))

@@ -31,7 +31,7 @@ def label(out, name, sym):
 
 def build(out, mock=False):
     """mock: the device registers where the VICE mock's KERNAL keeps its mailbox (RAM at $C800, Makefile) instead of $DE16"""
-    return _asm(out, "tdcopy", 0x1800, bss=0x2800, defs=["DEV0REG=$C806"] if mock else ())
+    return _asm(out, "tdcopy", 0x1800, bss=0x2800, defs=["DEV0REG=$C806", "MIODESC=$C838"] if mock else ())
 
 def build_config(out):
     out = pathlib.Path(out); out.mkdir(parents=True, exist_ok=True)

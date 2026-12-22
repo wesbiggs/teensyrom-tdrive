@@ -39,10 +39,10 @@ PRG = build()
 
 class Sim(C64):
     def __init__(self, tdrive=True):
-        super().__init__(PRG, drive=None, mem={1: 0x37}, layout=None)   # no IDs unless tdrive (below)
+        super().__init__(PRG, drive=None, mem={1: 0x37}, layout=None)   # no descriptor unless tdrive (below)
         self.ram = self.mem._subject
         if tdrive:
-            self.ram[0xDE19], self.ram[0xDE1A] = 0xD6, 0x64
+            self.ram[0xDF38], self.ram[0xDF39] = 0x54, 0x52
         self.mem.subscribe_to_read(range(0xA000, 0xC000), lambda a: (a * 7 + 1) & 0xFF if self.ram[1] & 3 == 3 else None)
         self.mem.subscribe_to_read(range(0xE000, 0x10000), lambda a: (a * 13 + 5) & 0xFF if self.ram[1] & 2 else None)
         self.traps[0xFFE4] = self.idle

@@ -227,13 +227,13 @@ class T(unittest.TestCase):
         self.keys("\r")
         self.assertIn("COPY FILES", self.text(), "RETURN at the prompt: back to the menu")
 
-    # ---- the TDrive agent (plain TeensyROM; "TDrive Agent" on the TR+): registers at $DF00, IO1 $DE08-$DEFF is its code ----
+    # ---- the TDrive agent (plain TeensyROM; "TDrive Agent" on the TR+): registers at $DF40, IO1 $DE0A-$DEFF is its code ----
     def agent(self, *keys, real):
         """the SD unit's provisional number is 8 (the agent's engine has not scanned yet); c64_sim renumbers it on VIO_SCAN / VIO_FREE"""
         self.bus = Bus(self.vd)
         self.bus.units = {8: Unit("SD")}
         r = self.start(*keys, mem={56854: 8}, layout="agent", real=real, real_open=True)
-        self.assertTrue(all(a >= 0xDF00 for a in self.b.io_writes), "nothing written to IO1 (the agent's code)")
+        self.assertTrue(all(a >= 0xDF40 for a in self.b.io_writes), "nothing written to IO1 (the agent's code)")
         return r
 
     def test_agent_with_a_real_drive_at_8(self):
@@ -251,11 +251,17 @@ class T(unittest.TestCase):
         self.assertIn("TDRIVE: SD UNIT 8", self.text())
 
     def test_no_tdrive_handler(self):
-        """no ID bytes at $DE19/$DE1A or $DF09/$DF0A: no tdrive unit, whatever $DE16 reads, and nothing written to IO"""
+        """no descriptor at $DF38: no tdrive unit, whatever DEV0 reads, and nothing written to IO"""
         self.assertEqual(self.start(layout=None), "key")
         self.assertNotIn("SD UNIT", self.text())
         self.assertEqual(self.b.io_writes, [])
         self.assertEqual(self.keys("Q"), "end")
+
+    def test_multi_io_without_tdrive(self):
+        """Multi IO's descriptor without TDrive in its set (SwiftLink + REU): no tdrive unit, nothing written to IO"""
+        self.assertEqual(self.start(layout=None, desc=(0x54, 0x52, 0x06, 0, 0x20, 0)), "key")
+        self.assertNotIn("SD UNIT", self.text())
+        self.assertEqual(self.b.io_writes, [])
 
 
 class Unit:

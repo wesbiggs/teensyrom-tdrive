@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """The cold-start hook (rst_hook, patches/tdrive.s) run in a 6502 simulator (py65; skipped when it is not installed).
 
-$FCE2 (the RESET vector, also SYS64738) jumps to rst_hook, which sends VIO_MENU only when the ID registers $DE19/$DE1A read
-$D6 $64 (the TDrive handler answers); otherwise the stock cold start goes on at $FCE5. Synthetic stock image (only the bytes
-tools/build.py checks; no Commodore ROM needed); the IO1 registers answer from a script, writes to them are recorded."""
+$FCE2 (the RESET vector, also SYS64738) jumps to rst_hook, which sends VIO_MENU only when TeensyROM Multi IO's descriptor $DF38/$DF39
+reads "TR" (a TDrive handler answers); otherwise the stock cold start goes on at $FCE5. Synthetic stock image (only the bytes
+tools/build.py checks; no Commodore ROM needed); the IO registers answer from a script, writes to them are recorded."""
 import pathlib, subprocess, sys, tempfile
 
 try:
@@ -21,12 +21,12 @@ with tempfile.TemporaryDirectory() as t:
     subprocess.run([sys.executable, "-I", str(ROOT / "tools/build.py"), str(t / "stock.bin"), str(t / "k.bin")], check=True, capture_output=True)
     img = (t / "k.bin").read_bytes()
 
-CMD, ARG, STAT, ID0, ID1 = 0xDE10, 0xDE11, 0xDE13, 0xDE19, 0xDE1A
+CMD, ARG, STAT, ID0, ID1 = 0xDE0A, 0xDE0B, 0xDE0D, 0xDF38, 0xDF39
 SENT = [(ARG, 0), (CMD, 16)]                                   # vcall writes ARG (from $A7, 0 here; VIO_MENU ignores it), then CMD
 
 
 class Mem(list):
-    """IO1 as a Teensy handler would answer it: `regs` maps an address to its value (or a list, one per read); `answer` is the STAT
+    """IO1 / IO2 as a Teensy handler would answer them: `regs` maps an address to its value (or a list, one per read); `answer` is the STAT
     token after a command (None: never answers, STAT stays BUSY)."""
     def __init__(self, data, regs, answer):
         super().__init__(data); self.regs = dict(regs); self.answer = answer; self.writes = []; self.cmd = False
@@ -36,10 +36,10 @@ class Mem(list):
             v = self.regs[i]
             if isinstance(v, list): return v.pop(0) if len(v) > 1 else v[0]
             return v
-        if 0xDE00 <= i < 0xDF00: return 0xDE                  # unanswered IO1: the bus floats to the high address byte
+        if 0xDE00 <= i < 0xE000: return i >> 8                # unanswered IO1 / IO2: the bus floats to the high address byte
         return list.__getitem__(self, i)
     def __setitem__(self, i, v):
-        if 0xDE00 <= i < 0xDF00:
+        if 0xDE00 <= i < 0xE000:
             self.writes.append((i, v))
             if i == CMD: self.cmd = True
         list.__setitem__(self, i, v)
@@ -64,28 +64,29 @@ def run(regs, answer=0x5A, steps=2_000_000):
 assert img[0x1CE2:0x1CE5] == bytes([0x4C]) + img[0x1CE3:0x1CE5] and img[0x1CE5:0x1CE7] == bytes.fromhex("9ad8"), "JMP at $FCE2, TXS / CLD kept"
 
 # TDrive answers: VIO_MENU goes out, then the CPU waits
-what, writes, _ = run({ID0: 0xD6, ID1: 0x64})
+TR = {ID0: 0x54, ID1: 0x52}
+what, writes, _ = run(TR)
 assert what == "spin" and writes == SENT, (what, writes)
 
-# the TR menu's own handler (a launch): $DE19/$DE1A are a SID's init address (0 with none), the menu ignores writes there anyway
-for sid_init in (0x0000, 0x1000, 0x1003, 0xC000, 0x6400, 0xD6FF - 0x0100):
-    what, writes, sp = run({ID0: sid_init >> 8, ID1: sid_init & 0xFF})
-    assert what == "stock" and writes == [] and sp == 0xFF, (hex(sid_init), what, writes)
+# the TR menu's own handler (a launch): it answers only $DF7F in IO2, so $DF38/$DF39 float; its IO1 registers hold anything
+for io1 in ({}, {0xDE0A + i: 0x54 for i in range(11)}, {0xDE19: 0xD6, 0xDE1A: 0x64}):
+    what, writes, sp = run(io1)
+    assert what == "stock" and writes == [] and sp == 0xFF, (io1, what, writes)
 
-# no TR, or plain Kernal Replace: nothing answers, every read is $DE
+# no TR, or plain Kernal Replace: nothing answers, every read floats
 what, writes, _ = run({})
 assert what == "stock" and writes == [], (what, writes)
 
 # a late (bit-mixed) first read that disagrees with the second: no command
-what, writes, _ = run({ID0: [0xD6, 0xD4], ID1: 0x64})
+what, writes, _ = run({ID0: [0x54, 0x50], ID1: 0x52})
 assert what == "stock" and writes == [], (what, writes)
-what, writes, _ = run({ID0: 0xD6, ID1: 0x65})
+what, writes, _ = run({ID0: 0x54, ID1: 0x53})
 assert what == "stock" and writes == [], (what, writes)
 
-# IDs read right but the Teensy never answers (vcall's ~1 s time-out) or says "not mine": the stock cold start after all
-what, writes, sp = run({ID0: 0xD6, ID1: 0x64}, answer=None)
+# "TR" read right but the Teensy never answers (vcall's ~1 s time-out) or says "not mine": the stock cold start after all
+what, writes, sp = run(TR, answer=None)
 assert what == "stock" and writes == SENT and sp == 0xFF, (what, writes)
-what, writes, _ = run({ID0: 0xD6, ID1: 0x64}, answer=0xA5)
+what, writes, _ = run(TR, answer=0xA5)
 assert what == "stock" and writes == SENT, (what, writes)
 
 print("PASS rst_hook: menu request / launch under the menu handler / no handler / late reads / no answer")
