@@ -32,6 +32,8 @@ C64 6502                                   Teensy 4.1 (TR+ firmware)
 ```
 
 ### Mailbox registers (proposal; confirm free space in TR+ IO1/IO2 map)
+*The original proposal, kept for the record: do not code against it. The registers as built are described in `tdrive/tdrive_io.h` on the
+`tdrive` branch and at the top of `patches/tdrive.s` (base `$DE10`, or `$DF00` under the agent; window `$DF80`).*
 - `$DE00` CMD (write): `LISTEN, TALK, SECOND, TKSA, CIOUT, ACPTR, UNLSN, UNTLK, LOAD, SAVE`
 - `$DE01` ARG / data-out; `$DE02` data-in; `$DE03` STATUS (busy, EOI, ST bits, device-not-present)
 - Handshake: 6502 writes CMD, spins on STATUS.busy clear (Teensy at 600 MHz finishes within µs; the
@@ -1672,3 +1674,30 @@ the bus. Tests: `tests/test_bus_scan.py` (new: `bus_scan` in py65 with a mailbox
 routine, taken from the tree's `MainMenu.asm` as `menuprobe_vice.py` takes it (now down to `TDriveDataUp`'s `rts`) and assembled with ACME, in py65 with a model of `$DD00`) cover an empty bus, real drives, a DATA line that comes up late and one
 that never does (`make test-busscan`). `tests/test_banner.py` covers the same cases for the banner, and `tests/fw_host` the `$40` numbers.
 The VICE runs (`make test-menuprobe`, `scan`, `variant`) check that nothing changes with true-drive 1541s on a healthy bus.
+
+## 74. The `tdrive` branch rebased on TeensyROM main (0.9.0.85; host tests and VICE; not on hardware)
+
+0.9.0.84 and section 73 are the Multi IO layout on the `multiio-layout` branch (register addresses and the ID bytes change there); it is not
+part of this version, which keeps the mailbox at `$DE10` and the IDs at `$DE19/$DE1A`.
+
+`firmware/UPSTREAM` moves from `fff15d22` to `894f5cc6`, the head of the fork's `tdrive` branch. The branch was rebased, so the old
+commit is no longer on it. It is upstream main at `abab70e6`, four engine commits, and the TDrive commits (82, docs, 83, a test stub):
+
+* **EEPROM.** Upstream gave TDrive its own two bytes, `eepAdTDriveSD` (4245) and `eepAdTDriveUSB` (4246), in place of our `eepAdTDriveDevs`
+  (4235-4236, now MPE.TRH's). Upstream's settings version is `0x6416` (was `0x6415`), so the first start resets all settings, the
+  `U0>` pins and the default Special IO included. The Special IO list gained Swift-Turbo No Web and, in the USB keyboard build, USB Keyboard
+  Out, so indices moved; the reset covers that.
+* **Engine: writes that cannot lose files.** `d64_validate()` returns the error of an unreadable or marked-bad sector and leaves the BAM as
+  it was; a full directory's new sector is written before it is linked; scratch deletes the entry before it frees the blocks.
+* **Engine: 1581 partitions** (type 5, `CBM`) are runs of sectors, not chains. Validate keeps the run, scratch and `@:` free it, append and
+  copy refuse one (`D64_E_TYPE`). Nothing looks inside one.
+* **Engine: GEOS.** Validate keeps info blocks, VLIR records and files on the border sector.
+* **Engine: `.dnp`** (a CMD native partition as a file) reads and writes, with sub-directories. `tdrive.c` is unchanged: `image_kind()`
+  knows only `.D64`, `.D71` and `.D81`, so no `.dnp` mounts, and `CP`, `G-P`, `$=P` and the 1581 `/` command are still missing (section 36).
+  The engine is described in the tree's `docs/Architecture/Disk-Images.md`.
+
+Here only `tests/fw_host` changed (the EEPROM names in its stub). The KERNAL image is 0.9.0.83's.
+
+Tested against the fetched `894f5cc6`: every target of `make test` (the py65 tests included), run as separate parallel jobs with the VICE runs on their own
+monitor ports; the tree's `npm test` (692 pass); `tools/build_firmware.sh` for `tr`, `tr-plus` and `tr-plus-dma` (TR+ main image: RAM1 free for
+local variables 51452, padding 22456; plain TR 107740 and 4248); the disassembly of `KernalCheck` (no push on entry). Not on hardware.

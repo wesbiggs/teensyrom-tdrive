@@ -504,7 +504,7 @@ int main(int argc, char **argv)
           && TD_IsHandler(IOH_TDriveREU)
           && !TD_IsHandler(IOH_REU) && !TD_IsHandler(IOH_Swiftlink));
     EEPROM.write(eepAdNextIOHndlr, 0xFF);
-    memset(EEPROM.m + eepAdTDriveDevs, 0xFF, 2);
+    memset(EEPROM.m + eepAdTDriveSD, 0xFF, 2);
 
     // nothing mounted: LOAD"$" lists the SD card
     int rc; std::string d = fast_load(8, "$", &rc);
@@ -716,22 +716,22 @@ int main(int argc, char **argv)
 
     // ---- device numbers persisted in EEPROM, changeable from BASIC (U0>+CHR$(n)) ----
     cmd15(std::string("U0>") + char(10));                   // OPEN15,8,15,"U0>"+CHR$(10)
-    check("U0> wrote unit 0 to EEPROM (10), unit 1 default (0)", EEPROM.m[eepAdTDriveDevs] == 10 && EEPROM.m[eepAdTDriveDevs + 1] == 0);
+    check("U0> wrote unit 0 to EEPROM (10), unit 1 default (0)", EEPROM.m[eepAdTDriveSD] == 10 && EEPROM.m[eepAdTDriveUSB] == 0);
     nm = call(TD_LISTEN, 8);                                // 8 is now a real-bus device
     check("device 8 -> not mine after renumbering", (nm & 0x100) != 0);
     nm = call(TD_LISTEN, 10); call(TD_UNLSN);
     check("device 10 is the SD unit", !(nm & 0x100));
     prestart();                                     // 'power cycle'
     check("numbers survive a restart (10; USB automatic, the probe gives it 8)", vio->vd.dev[0] == 10 && vio->vd.dev[1] == 8);
-    EEPROM.m[eepAdTDriveDevs] = 7; EEPROM.m[eepAdTDriveDevs + 1] = 7;
+    EEPROM.m[eepAdTDriveSD] = 7; EEPROM.m[eepAdTDriveUSB] = 7;
     prestart();
     check("out-of-range/duplicate stored values fall back to defaults", vio->vd.dev[0] == 8 && vio->vd.dev[1] == 9);
-    EEPROM.m[eepAdTDriveDevs] = 12; EEPROM.m[eepAdTDriveDevs + 1] = 12;
+    EEPROM.m[eepAdTDriveSD] = 12; EEPROM.m[eepAdTDriveUSB] = 12;
     prestart();
     check("duplicate stored values: the first is kept, the second becomes automatic (8)", vio->vd.dev[0] == 12 && vio->vd.dev[1] == 8);
 
     // ---- image opened in the TR menu is mounted at launch (DriveDirPath ends in '*') ----
-    EEPROM.m[eepAdTDriveDevs] = 0xFF; EEPROM.m[eepAdTDriveDevs + 1] = 0xFF;
+    EEPROM.m[eepAdTDriveSD] = 0xFF; EEPROM.m[eepAdTDriveUSB] = 0xFF;
     fs_::remove(SD.root / ".tdrive"); fs_::remove(firstPartition.root / ".tdrive");     // forget everything remembered so far
     IO1[rWRegCurrMenuWAIT] = rmtSD; strcpy(DriveDirPath, "/SUB/INNER.D64*");
     prestart();
@@ -777,7 +777,7 @@ int main(int argc, char **argv)
     check("remembered image deleted: starts unmounted, cwd reset", !tdUnit[0].mounted && tdUnit[0].cwd[0] == 0 && !fs_::exists(SD.root / ".tdrive"));
 
     // ---- D71 / D81 images and paths in names ----
-    EEPROM.m[eepAdTDriveDevs] = 0xFF; EEPROM.m[eepAdTDriveDevs + 1] = 0xFF;
+    EEPROM.m[eepAdTDriveSD] = 0xFF; EEPROM.m[eepAdTDriveUSB] = 0xFF;
     IO1[rWRegCurrMenuWAIT] = rmtTeensy; strcpy(DriveDirPath, "/");
     prestart();
     cmd15("CD:/"); status15();
@@ -878,10 +878,10 @@ int main(int argc, char **argv)
         g_real_drives.clear(); g_probes = 0;
         prestart();
         check("probe: empty bus -> 8 / 9, one probe", g_probes == 1 && r1(VIO_DEV0) == 8 && r1(VIO_DEV1) == 9 && fBusSnoop == &KernalCheck);
-        EEPROM.m[eepAdTDriveDevs] = 12; EEPROM.m[eepAdTDriveDevs + 1] = 13;
+        EEPROM.m[eepAdTDriveSD] = 12; EEPROM.m[eepAdTDriveUSB] = 13;
         g_probes = 0; prestart();
         check("probe: both numbers fixed -> no probe, KERNAL left hooked", g_probes == 0 && IO1[rwRegScratch] == 0 && fBusSnoop == &KernalCheck);
-        EEPROM.m[eepAdTDriveDevs] = 0xFF; EEPROM.m[eepAdTDriveDevs + 1] = 0xFF;
+        EEPROM.m[eepAdTDriveSD] = 0xFF; EEPROM.m[eepAdTDriveUSB] = 0xFF;
         fBusSnoop = nullptr;
     }
 
@@ -903,21 +903,21 @@ int main(int argc, char **argv)
     check("real drive 8 is not ours any more", (nm & 0x100) != 0);
     call(TD_UNLSN);
     check("SD drive now 10, USB drive 11 (registers and unit numbers)", r1(VIO_DEV0) == 10 && r1(VIO_DEV1) == 11 && vio->vd.dev[0] == 10 && vio->vd.dev[1] == 11);
-    check("the automatic numbers were not written to EEPROM", EEPROM.m[eepAdTDriveDevs] == 0xFF && EEPROM.m[eepAdTDriveDevs + 1] == 0xFF);
+    check("the automatic numbers were not written to EEPROM", EEPROM.m[eepAdTDriveSD] == 0xFF && EEPROM.m[eepAdTDriveUSB] == 0xFF);
     check("device 10 serves the SD card", fast_load(10, "$").find("\"SD:/") != std::string::npos);
     g_real_drives.clear();
     prestart(false); InitHndlr_TDrive(); call(TD_LISTEN, 8); call(TD_UNLSN);
     check("empty bus again: back to 8 / 9", r1(VIO_DEV0) == 8 && r1(VIO_DEV1) == 9);
-    EEPROM.m[eepAdTDriveDevs] = 12; EEPROM.m[eepAdTDriveDevs + 1] = 0;           // SD fixed to 12, USB automatic
+    EEPROM.m[eepAdTDriveSD] = 12; EEPROM.m[eepAdTDriveUSB] = 0;           // SD fixed to 12, USB automatic
     g_real_drives = {8};
     prestart(false); InitHndlr_TDrive(); g_scans = 0; call(TD_LISTEN, 12); call(TD_UNLSN);
     check("fixed SD number is kept, USB takes the first free one (9)", g_scans == 1 && r1(VIO_DEV0) == 12 && r1(VIO_DEV1) == 9);
     check("banner bytes: SD fixed 12, USB automatic", banner(0) == 12 && banner(1) == 0xFF);
-    EEPROM.m[eepAdTDriveDevs] = 12; EEPROM.m[eepAdTDriveDevs + 1] = 13;
+    EEPROM.m[eepAdTDriveSD] = 12; EEPROM.m[eepAdTDriveUSB] = 13;
     prestart(false); InitHndlr_TDrive(); g_scans = 0; call(TD_LISTEN, 12); call(TD_UNLSN);
     check("both fixed: no scan at all", g_scans == 0 && r1(VIO_DEV0) == 12 && r1(VIO_DEV1) == 13);
     check("banner bytes: both fixed (12, 13)", banner(0) == 12 && banner(1) == 13);
-    EEPROM.m[eepAdTDriveDevs] = 12; EEPROM.m[eepAdTDriveDevs + 1] = 0;
+    EEPROM.m[eepAdTDriveSD] = 12; EEPROM.m[eepAdTDriveUSB] = 0;
     TDrive_PreStart(); IO1[rwRegScratch] = 0;   // (a PreStart on its own, the probe not run yet: rwRegScratch asks for it)
     check("banner bytes before the menu probe: SD fixed 12, USB automatic ($FF)", banner(0) == 12 && banner(1) == 0xFF);
     prestart(); InitHndlr_TDrive();
@@ -930,7 +930,7 @@ int main(int argc, char **argv)
     // ---- remote control: TDrive_RemoteStatus / TDrive_RemoteSet (the TCP 2112 get / set commands) ----
     {
         g_real_drives.clear();
-        EEPROM.m[eepAdTDriveDevs] = 0xFF; EEPROM.m[eepAdTDriveDevs + 1] = 0xFF;
+        EEPROM.m[eepAdTDriveSD] = 0xFF; EEPROM.m[eepAdTDriveUSB] = 0xFF;
         fs_::remove(SD.root / ".tdrive"); fs_::remove(firstPartition.root / ".tdrive");
         IO1[rWRegCurrMenuWAIT] = rmtTeensy; DriveDirPath[0] = 0;
         prestart();
@@ -1026,7 +1026,7 @@ int main(int argc, char **argv)
     // ---- remote control with the TR menu showing (TDrive not running): the remembered image in /.tdrive ----
     {
         char js[400], msg[64];
-        EEPROM.m[eepAdTDriveDevs] = 0xFF; EEPROM.m[eepAdTDriveDevs + 1] = 12;
+        EEPROM.m[eepAdTDriveSD] = 0xFF; EEPROM.m[eepAdTDriveUSB] = 12;
         fs_::remove(SD.root / ".tdrive"); fs_::remove(firstPartition.root / ".tdrive");
         auto idle = [&](int unit, const char *needle) { return TDrive_RemoteIdleStatus(unit, js, sizeof js) > 0 && strstr(js, needle) != nullptr; };
         check("idle get: nothing remembered", idle(0, "\"running\":false,\"device\":0,\"fixed\":0,\"mounted\":false,\"writable\":true,\"path\":\"\",\"cwd\":\"/\""));

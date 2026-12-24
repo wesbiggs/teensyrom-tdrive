@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.9.0.85
+
+(0.9.0.84 is the Multi IO layout on the `multiio-layout` branch, not merged here.)
+
+### Fixed
+- **Saving to a damaged or unusual image no longer risks other files on it.** From the shared disk image engine: `V` (validate) stops with
+  an error at a sector it cannot read, instead of freeing the rest of that file; it keeps the sectors of 1581 partitions on a `.d81` and the
+  info blocks and records of GEOS files; scratching a 1581 partition frees that partition's sectors and no others; and a write error while the
+  directory grows or a file is scratched no longer leaves a listed file on blocks marked free. Host tests; **not on hardware**.
+  `docs/DESIGN.md` section 74.
+
+### Changed
+- **Built on current TeensyROM main** (`abab70e6`; `TRVersion` is still `0.9.1`). **The first start resets the TeensyROM's settings**
+  (upstream's settings version changed), and with them the default Special IO and the drive numbers fixed with `U0>`: set them again.
+  New from upstream, not run together with TDrive on hardware: REUs of 1-16 MB kept on the SD card, "Swift-Turbo No Web" and USB
+  keyboard output Special IOs, and USB mouse changes. `docs/DESIGN.md` section 74.
+- The engine can now read and write CMD native partitions (`.dnp`), but **the drive does not mount them yet**.
+
 ## v0.9.0.83
 
 ### Fixed

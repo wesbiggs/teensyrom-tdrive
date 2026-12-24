@@ -8,7 +8,7 @@ repository tests and releases. Over upstream TeensyROM the branch adds `Fab04_TD
 `MinimalBoot/Common/tdrive/` (with `td_kpatch.h`, the KERNAL patches as a table from this repository's `tools/build.py --table`, and `td_agent.h`, the agent from
 `tools/build_agent.py`, both written into a checkout by `make tr-headers`; the D64/D71/D81 engine is the tree's own `Source/Teensy/DiskImage`, which `IOH_TDrive.c` includes through `DiskImage.h`), and
 edits to upstream files: `KERNALPreStart()` and `InitHndlr_KERNALReplace_PreStart()` so the TDrive Special IOs serve their own KERNAL image
-(and the agent runs its PreStart), the remote commands and the `trls` exception in `SerUSBIO.ino`, the EEPROM bytes `eepAdTDriveDevs`, the
+(and the agent runs its PreStart), the remote commands and the `trls` exception in `SerUSBIO.ino`, the EEPROM bytes `eepAdTDriveSD` / `eepAdTDriveUSB`, the
 menu's launch-time bus probe (`MainMenu.asm`), the agent's INSTALL call in the menu's PRG loader and the C128 boot ROM, TDrive Config in the
 menu's Utilities (`tdconfig.prg.h`, built by the tree's own `tools/build-c64.mjs` from `Source/C64/TDriveConfig/tdconfig.asm`), and the SwiftLink / REU remap (`TDriveSwift_Remap()`). `git diff tdrive-base tdrive` in a TeensyROM checkout lists every edit.
 
@@ -66,9 +66,9 @@ writes and is refreshed at init. The mailbox registers are at IO2 `$DF00-$DF0A` 
 `docs/DESIGN.md` sections 52-57.
 
 ## Device numbers
-`pin[]` (user, two EEPROM bytes `eepAdTDriveDevs`; 0 or an invalid value = automatic) and `dev[]` (current, 0 = none). Build-time defaults of the
-automatic numbers are `TD_DEV0`/`TD_DEV1` in `tdrive/td_cfg.h`; `tdrive_set_devices()` is the C API. The EEPROM bytes are carved out of the reserved
-area (`eepAdNext` moves from 4235 to 4237, reset-to-defaults zeroes them); `eepMagicNum` is not bumped because 0/0xFF/garbage all mean automatic.
+`pin[]` (user, two EEPROM bytes, `eepAdTDriveSD` / `eepAdTDriveUSB`; 0 or an invalid value = automatic) and `dev[]` (current, 0 = none). Build-time defaults of the
+automatic numbers are `TD_DEV0`/`TD_DEV1` in `tdrive/td_cfg.h`; `tdrive_set_devices()` is the C API. The EEPROM bytes are upstream's
+4245 and 4246 (4235 and 4236 until 0.9.0.83; those belong to MPE.TRH now). A settings reset zeroes them, and 0/0xFF/garbage all mean automatic.
 
 ## Remote control
 `TDrive_RemoteStatus` / `TDrive_RemoteSet` in `IOH_TDrive.c` implement commands `0x64E3` / `0x64E4` on the TeensyROM remote-control port; the dispatcher is
