@@ -29,7 +29,7 @@ with tempfile.TemporaryDirectory() as t:
         if zlib.crc32(data) != known[name]:
             print("FAIL %s: CRC-32 %08x, the whitelist says %08x" % (name, zlib.crc32(data), known[name])); ok = False; continue
         img = pathlib.Path(t) / "k.bin"
-        subprocess.run([sys.executable, "-I", str(ROOT / "tools/build.py"), str(rom), str(img), "-D", "MBX=$C800", "-D", "WIN=$CA00"],
+        subprocess.run([sys.executable, "-I", str(ROOT / "tools/build.py"), str(rom), str(img), "-D", "MBX=$C800", "-D", "WIN=$CA00", "-D", "MIO_ID=$C838"],
                        check=True, capture_output=True)
         r = subprocess.run([sys.executable, "-I", str(ROOT / "tools/tdrive_mock.py"), str(img), "variant"], capture_output=True, text=True)
         bad = [l for l in r.stdout.splitlines() if l.startswith("FAIL")]
