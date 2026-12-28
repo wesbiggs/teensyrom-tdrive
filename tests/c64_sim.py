@@ -7,13 +7,14 @@ CHRIN, CHROUT, GETIN, PLOT, LISTEN, SECOND, UNLSN. Any other jump into the ROM a
 codes and the two character sets (CHR$(14) / CHR$(142); row() shows what the set displays: in the lower-case set $41-$5A as
 small letters and $C1-$DA as capitals), keys come from a script. run() returns "key" when the program waits for a key it does not
 have, "end" when it returns to BASIC and "menu" when it writes the tdrive mailbox's VIO_MENU command (the Teensy would reset the
-C64 into the TR menu then; answered at $DE13 unless menu_answer is False). The fast LOAD's block commands FLOAD_OPEN / FLOAD_BLK are
-answered from the drive as well (the name and the blocks in the IO2 window at $DF80, DATA $DE12, ST $DE14), unless fast is False
+C64 into the TR menu then; answered at STAT unless menu_answer is False). The fast LOAD's block commands FLOAD_OPEN / FLOAD_BLK are
+answered from the drive as well (the name and the blocks in the IO2 window at $DF80, DATA and ST in the mailbox), unless fast is False
 ("not mine": the program must fall back to OPEN + CHRIN); fast_blocks counts the blocks sent.
-layout picks the TDrive handler: "kernal" (the TR+ KERNAL build: registers at $DE10, ID bytes $D6 $64 at $DE19/$DE1A), "agent" (the
-TDrive agent: registers at $DF00, IDs at $DF09/$DF0A, IO1 $DE08-$DEFF the agent's code, which the program must never write) or None
-(no TDrive handler: no IDs, and any write to $DE00-$DFFF fails the run). The device numbers in mem are given at the KERNAL build's
-$DE16/$DE17 and moved to the layout's registers. Under the agent the bus scan is modelled as tdrive/tdrive_vec.c and tdrive/tdrive_io.c do it:
+layout picks the TDrive handler: "kernal" (the TR+ KERNAL build: registers at $DE0A), "agent" (the TDrive agent: registers at $DF40, IO1
+$DE0A-$DEFF the agent's code, which the program must never write) or None (no TDrive handler, and any write to $DE00-$DFFF fails the
+run). Which one answers is in TeensyROM Multi IO's descriptor at $DF38 ("TR", Mask1 $20 for TDrive, Cfg1 $20 for the agent); desc
+gives other bytes for it (None: nothing there). The mailbox registers in mem are given at the old KERNAL build's addresses ($DE10-$DE1A,
+the device numbers at $DE16/$DE17) and moved to the layout's registers. Under the agent the bus scan is modelled as tdrive/tdrive_vec.c and tdrive/tdrive_io.c do it:
 real = the numbers a real drive answers at; the units' numbers are provisional until VIO_SCAN / VIO_FREE (the program's own scan) or,
 failing that, the engine's own scan at the first OPEN; an OPEN that reaches a real drive is an error ("not modelled") unless
 real_open is True: then the drive object answers it (a test whose drive plays the real one too, tests/test_tdcopy.py).
@@ -78,25 +79,28 @@ def petscii(s): return "".join(chr(ord(c) - 32) if "a" <= c <= "z" else c for c 
 
 
 class C64:
-    MBXCMD, MBXARG, MBXDATA, MBXSTAT, MBXST, MBXLEN, WIN, VIO_MENU, FLOAD_OPEN, FLOAD_BLK = 0xDE10, 0xDE11, 0xDE12, 0xDE13, 0xDE14, 0xDE15, 0xDF80, 16, 9, 10
+    MBXCMD, MBXARG, MBXDATA, MBXSTAT, MBXST, MBXLEN, WIN, VIO_MENU, FLOAD_OPEN, FLOAD_BLK = 0xDE0A, 0xDE0B, 0xDE0C, 0xDE0D, 0xDE0E, 0xDE0F, 0xDF80, 16, 9, 10
     FL = "fast-load"                                    # the drive channel the fast commands use
 
     VIO_SCAN, VIO_FREE = 14, 15
     AGENT_CODE = 0xDE   # what the agent's page reads (its byte at $DE16 is $DE: the number a program reading the wrong layout saw)
 
-    def __init__(self, prg, drive, mem=None, menu_answer=True, fast=True, layout="kernal", real=(), real_open=False):
+    DESC = 0xDF38       # Multi IO's descriptor
+
+    def __init__(self, prg, drive, mem=None, menu_answer=True, fast=True, layout="kernal", real=(), real_open=False, desc=None):
         prg = bytes(prg)
         self.cpu = c = MPU(memory=ObservableMemory())
         self.mem = c.memory
         load = prg[0] | prg[1] << 8
         self.mem[load:load + len(prg) - 2] = list(prg[2:])
         self.layout, self.real, self.real_open = layout, set(real), real_open
-        base = 0xDF00 if layout == "agent" else 0xDE10
+        base = 0xDF40 if layout == "agent" else 0xDE0A
         (self.MBXCMD, self.MBXARG, self.MBXDATA, self.MBXSTAT, self.MBXST, self.MBXLEN) = range(base, base + 6)
         self.DEV0 = base + 6
         if layout == "agent":
-            for a in range(0xDE08, 0xDF00): self.mem[a] = self.AGENT_CODE
-        if layout is not None: self.mem[base + 9], self.mem[base + 10] = 0xD6, 0x64
+            for a in range(0xDE0A, 0xDF00): self.mem[a] = self.AGENT_CODE
+        if desc is None and layout is not None: desc = (0x54, 0x52, 0x20, 0, 0x20 if layout == "agent" else 0, 0)
+        if desc is not None: self.mem[self.DESC:self.DESC + len(desc)] = list(desc)
         for a, v in (mem or {}).items(): self.mem[self.DEV0 + a - 0xDE16 if 0xDE10 <= a <= 0xDE1A else a] = v
         self.scan_pending = layout == "agent"          # the agent's units have provisional numbers until a scan
         self.released, self.scans = None, []

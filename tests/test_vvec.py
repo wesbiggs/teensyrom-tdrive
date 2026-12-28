@@ -7,7 +7,7 @@ import ctypes, pathlib, shutil, struct, subprocess, sys, tempfile, unittest
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "tools"))
 from d64py import LIB, Disk, VIO, VVec, R_CMD, R_STAT, WIN_SIZE
 
-BASE = 0xDE08
+BASE = 0xDE0A
 C_VEC, C_CONT = 20, 21
 OK = 0x5A
 E = dict(INSTALL=0, OPEN=1, CLOSE=2, CHKIN=3, CKOUT=4, CLRCH=5, BASIN=6, BSOUT=7, CLALL=8, LOAD=9, SAVE=10, MAIN=11)
@@ -460,7 +460,7 @@ class C128Test(unittest.TestCase):
         self.setUp()
         self.screen_row("ALL RIGHTS RESERVED")
         self.ag.mem[0xD7] = 0
-        self.install()                                                # SYS 56852: no A = $A5
+        self.install()                                                # SYS 56854: no A = $A5
         self.assertEqual(self.ag.w16(0x0330), ENTRIES + 3 * E["LOAD"])
         self.setUp()
         self.screen_row("ALL RIGHTS RESERVED")

@@ -31,7 +31,7 @@ ROMERR   = $0380            ; rounds whose KERNAL sum differed
 ROMSUM   = $0382            ; the sum at start
 SUM      = $0384
 LASTR    = $0386
-IDOK     = $0387            ; 1: $DE19/$DE1A read $D6 $64 (a TDrive handler answers)
+IDOK     = $0387            ; 1: Multi IO's descriptor $DF38/$DF39 reads "TR" (a TDrive handler answers)
 ROW      = $0388
 VEND     = $0389            ; end of the cleared block
 
@@ -64,11 +64,11 @@ reg      = $FF              ; area index
         sta $FFFA
         lda #>nmirti
         sta $FFFB
-        lda $DE19               ; a TDrive handler answers ID $D6 $64
-        cmp #$D6
+        lda $DF38               ; a TDrive handler answers: Multi IO's descriptor reads "TR"
+        cmp #$54
         bne :+
-        lda $DE1A
-        cmp #$64
+        lda $DF39
+        cmp #$52
         bne :+
         inc IDOK
 :       jsr gfill
@@ -427,7 +427,7 @@ gpage:  .byte $1F, $40, $9F
 names:  .byte "2000-3FFF  ", "A000-BFFF  ", "C000-CFFF  ", "E000-FEFF  ", "GUARDS     "
 hdr:    .byte "DMATEST: TR+ DMA WRITES INTO RAM", 13, 13, 0
 idn:    .byte "TDRIVE HANDLER: YES", 13, 0
-noidn:  .byte "TDRIVE HANDLER: NO (ID NOT $D6 $64)", 13, 0
+noidn:  .byte "TDRIVE HANDLER: NO ($DF38 NOT TR)", 13, 0
 rndn:   .byte "ROUNDS   ", 0
 ovrn:   .byte 13, "OVERRUN  ", 0
 romn:   .byte 13, "ROM SUM  ", 0

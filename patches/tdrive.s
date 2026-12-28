@@ -11,9 +11,9 @@
 ;   MBX+3 STAT  R  $80 BUSY, then $5A (answered) or $A5 (not mine)
 ;   MBX+4 ST    R  IEC status bits to OR into $90 (EOI=$40, no device=$80)
 ;   MBX+5 LEN   RW name / block length for the fast LOAD / SAVE commands
-;   MBX+6 DEV0  R  device number of the SD drive now, MBX+7 DEV1 the USB drive (0 = none): PEEK(56854), PEEK(56855)
-;   MBX+8          unused (the BORDER register until 0.9.0.63; the Alt button's border flash is done by DMA now)
-;   MBX+9 ID0, MBX+10 ID1  R  $D6 $64 while the TDrive handler answers (the reset hook, see rst_hook at the end)
+;   MBX+6 DEV0  R  device number of the SD drive now, MBX+7 DEV1 the USB drive (0 = none): PEEK(56848), PEEK(56849)
+; No ID registers of its own (MBX+9/+10 held $D6 $64 until 0.9.0.83): a TDrive handler answers when TeensyROM Multi IO's descriptor
+; reads "TR" at MIO_ID ($DF38), which the standalone TDrive handlers answer too (td_here, rst_hook at the end).
 ;
 ; Reclaims tape bit-timing code $F8E2-$FB8D and the cassette IRQ set-up $F875-$F8CF (device 1 tape I/O stops working).
 
@@ -379,9 +379,10 @@ tdrive_end:
 .assert tdrive_end <= $FB8E, lderror, "reclaimed tape space overflows into the stock KERNAL"
 
 ; ---- reset hook: SYS64738 (or any jump to the RESET vector) returns to the TR menu ----
-; The cold start also runs when the TR menu launches a program, while the menu's own IO1 handler still answers (the mailbox is not
-; live yet), and on a machine with no TDrive at all. So nothing is written to the mailbox until both ID registers read right: the
-; menu's $DE19/$DE1A are a SID's init address, never $D6xx; an unanswered read floats to $DE. Then VIO_MENU: the Teensy answers,
+; The cold start also runs when the TR menu launches a program, while the menu's own handler still answers (the mailbox is not
+; live yet), and on a machine with no TDrive at all. So nothing is written to the mailbox until Multi IO's descriptor reads "TR"
+; (MIO_ID, $DF38/$DF39): the menu's handler answers only $DF7F in IO2, so there the bus floats (to $DF, the last byte it held). Then
+; VIO_MENU: the Teensy answers,
 ; writes back what is unsaved and resets the C64 into its menu, so after the answer the CPU only waits. No answer (~1 s, vcall's
 ; time-out): the stock cold start. Lives in the cassette IRQ set-up ($F875-$F8CF), reached only by a tape transfer with PLAY pressed,
 ; which already ran into the reclaimed tape code above; now it restarts the machine instead.
@@ -390,13 +391,13 @@ rst_hook:
         ldx #$FF
         sei
         txs                     ; vcall needs a stack
-        lda MBX_ID              ; both bytes, the first read twice: a bit-mixed late answer must not pass
-        cmp #TD_ID0
+        lda MIO_ID              ; both bytes, the first read twice: a bit-mixed late answer must not pass
+        cmp #MIO_T
         bne @stock
-        cmp MBX_ID
+        cmp MIO_ID
         bne @stock
-        lda MBX_ID+1
-        cmp #TD_ID1
+        lda MIO_ID+1
+        cmp #MIO_R
         bne @stock
         lda #C_MENU
         jsr vcall
@@ -430,17 +431,17 @@ rst_hook_end:
 .assert rst_hook_end <= $F8D0, lderror, "the reset hook and SHIFT+RUN overflow into the tape STOP check ($F8D0, used by PRESS PLAY)"
 
 ; ---- is the TDrive handler there? (vcall asks before every command) ----
-; Z=1: ID0 ($DE19) read $D6 in one of 4 tries. Up to 4, so that a late (bit-mixed) answer of a handler that is there does not
-; hand a transaction to the real bus mid-way, where it would go wrong; with no handler 4 misses cost about 50 cycles. Under the
-; TR menu's handler $DE19 is a SID's init address, never $D6xx (I/O); a floating bus that reads $D6 by chance only gets
-; vcall's time-out, as before this check. ID1 is not asked (one byte is enough for that, and the tape space is nearly full).
+; Z=1: the descriptor's "T" ($DF38, MIO_ID) read in one of 4 tries. Up to 4, so that a late (bit-mixed) answer of a handler that is
+; there does not hand a transaction to the real bus mid-way, where it would go wrong; with no handler 4 misses cost about 50 cycles.
+; Under the TR menu's handler $DF38 is not answered; a floating bus that reads "T" by chance only gets vcall's time-out, as before
+; this check. "R" is not asked (one byte is enough for that, and the tape space is nearly full).
 ; Uses $A5 (vcall clears it next); X, Y kept. Also asked by open_named before it fills the window and LEN.
 .segment "P_F8E2"
 td_here:
         lda #$7C                ; counts up: $7C..$7F, then $80 (N=1, Z=0) ends it
         sta $A5
-@try:   lda MBX_ID
-        cmp #TD_ID0
+@try:   lda MIO_ID
+        cmp #MIO_T
         beq @out                ; Z=1
         inc $A5
         bpl @try

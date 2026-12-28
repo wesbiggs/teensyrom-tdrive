@@ -34,18 +34,20 @@ TXTCOL  = $0286
 BORDER  = $D020
 BGCOL   = $D021
 .ifndef DEV0REG
-DEV0REG = $DE16         ; tdrive (KERNAL build): current device number of the SD unit (0 = none), $DE17 the USB unit's (the VICE mock: -D DEV0REG=$C806)
+DEV0REG = $DE10         ; tdrive (KERNAL build): current device number of the SD unit (0 = none), $DE11 the USB unit's (the VICE mock: -D DEV0REG=$C806)
 .endif
-MBXK    = DEV0REG-6     ; the KERNAL build's mailbox (d64/tdrive_io.h): $DE10, the mock's $C800
-MBXA    = $DF00         ; the TDrive agent's (plain TR; "TDrive Agent" on the TR+; docs/DESIGN.md 53): registers at IO2, IO1 is its code
+MBXK    = DEV0REG-6     ; the KERNAL build's mailbox (d64/tdrive_io.h): $DE0A, the mock's $C800
+MBXA    = $DF40         ; the TDrive agent's (plain TR; "TDrive Agent" on the TR+; docs/DESIGN.md 53): registers at IO2, IO1 is its code
 M_CMD   = 0             ; register offsets from either base
 M_ARG   = 1
 M_DATA  = 2
 M_STAT  = 3
 M_ST    = 4
 M_DEV0  = 6             ; +7 the USB unit's
-M_ID0   = 9             ; $D6 $64 while a TDrive handler answers
-M_ID1   = 10
+.ifndef MIODESC
+MIODESC = $DF38         ; TeensyROM Multi IO's descriptor: "TR", Mask1, Mask2, Cfg1, Cfg2 of the running set (the standalone TDrive
+                        ; handlers answer it too). Mask1 $20: TDrive runs; with it Cfg1 $20: the agent, else its KERNAL (the mock: -D MIODESC=$C838)
+.endif
 VIO_SCAN = 14           ; command: the bus scan starts; DATA = units that need a number
 VIO_FREE = 15           ; command: nobody answered at ARG; DATA = units still waiting
 STAT_OK = $5A
@@ -386,27 +388,28 @@ probe:  ldx #0
         pla
         rts
 
-; Which registers: the KERNAL build's (MBXK) when its ID bytes read $D6 $64, else the agent's (MBXA) when its do. Reads only: under the
-; agent IO1 is its code, under the TR menu's own handler $DE11 / $DE15 are EEPROM-backed settings. Four tries, as the KERNAL's td_here
-; (a late answer reads a mixed byte). C=0 found: P1 = the base, AGENT = $80 for the agent's, else 0. C=1: no TDrive handler.
+; Which registers: when the descriptor reads "TR" with TDrive in its set, the agent's (MBXA) if Cfg1 says the agent, else the KERNAL
+; build's (MBXK). Reads only: under the agent IO1 is its code, under the TR menu's own handler IO1 holds menu registers. Four tries, as
+; the KERNAL's td_here (a late answer reads a mixed byte). C=0 found: P1 = the base, AGENT = $80 for the agent's, else 0. C=1: no
+; TDrive handler.
 findmb: ldx #4
-@try:   lda MBXK+M_ID0
-        cmp #$D6
-        bne @a
-        lda MBXK+M_ID1
-        cmp #$64
+@try:   lda MIODESC
+        cmp #$54                ; "T"
+        bne @n
+        lda MIODESC+1
+        cmp #$52                ; "R"
+        bne @n
+        lda MIODESC+2           ; Mask1: TDrive
+        and #$20
+        beq @n
+        lda MIODESC+4           ; Cfg1: the agent
+        and #$20
         bne @a
         lda #<MBXK
         ldy #>MBXK
         ldx #0
         beq @set
-@a:     lda MBXA+M_ID0
-        cmp #$D6
-        bne @n
-        lda MBXA+M_ID1
-        cmp #$64
-        bne @n
-        lda #<MBXA
+@a:     lda #<MBXA
         ldy #>MBXA
         ldx #$80
         bne @set

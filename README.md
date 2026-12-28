@@ -7,7 +7,7 @@ can operate alongside real or simulated IEC devices (SD2IEC, Pi1541, etc., shoul
 It has two halves:
 
 * **A patched KERNAL** (the C64's own KERNAL ROM, read and patched in memory by the TR+ at each launch, plus about a kilobyte of 6502, served live). The serial routines
-  (`LISTEN TALK SECOND TKSA CIOUT ACPTR UNLSN UNTLK`) ask a mailbox in I/O space (`$DE10`, with a 128-byte window at `$DF80`) whether the
+  (`LISTEN TALK SECOND TKSA CIOUT ACPTR UNLSN UNTLK`) ask a mailbox in I/O space (`$DE0A`, with a 128-byte window at `$DF80`) whether the
   device is virtual. If so, the Teensy answers; otherwise the stock IEC code runs, so real drives keep working. LOAD and SAVE have
   block-transfer fast paths.
 * **Teensy firmware**, on the `tdrive` branch of [wesbiggs/TeensyROM](https://github.com/wesbiggs/TeensyROM/tree/tdrive): a virtual drive on top of the
@@ -63,7 +63,7 @@ The C64's ability to read the 8 KB of RAM under KERNAL ROM ($E000-$FFFF) is used
    as **`/TDrive/kernal.bin`**, which is used as it is whenever it exists.
 3. Only for `/TDrive/kernal.bin`: build the patched KERNAL from your own ROM dump (the ROM itself is not in this repo; a 901227-03 can be obtained for personal use from a full installation of [VICE](https://vice-emu.sourceforge.io/) or directly from [this link](https://sourceforge.net/p/vice-emu/code/HEAD/tree/trunk/vice/data/C64/kernal-901227-03.bin?format=raw)):
    ```
-   make build/kernal-tr.bin STOCK=/path/to/kernal.bin     # 8192 bytes, mailbox at $DE10, window at $DF80
+   make build/kernal-tr.bin STOCK=/path/to/kernal.bin     # 8192 bytes, mailbox at $DE0A, window at $DF80
    ```
    `tools/build.py` refuses a ROM whose code differs where the patch needs it. From a 901227-03 this is byte for byte the image the
    firmware builds in memory. To check that you built the same image as this repo (SHA-256, `shasum -a 256` or `sha256sum`):
@@ -79,8 +79,8 @@ The C64's ability to read the 8 KB of RAM under KERNAL ROM ($E000-$FFFF) is used
 4. **A KERNAL in the machine itself** (an EPROM in the KERNAL socket, a MEGA65 C64 core's KERNAL file, any board that replaces the
    KERNAL as it does for JiffyDOS) works too, with the same `kernal-tr.bin`: no separate build. Leave `/TDrive/kernal.bin` off the card.
    The firmware reads that KERNAL at launch, sees that it is already this build's TDrive KERNAL, serves nothing (no Kernal Replace)
-   and answers the drives as usual. The KERNAL only uses the mailbox while a TDrive Special IO answers (it checks `$DE19` for `$D6`
-   first); otherwise (no TR, another Special IO, the TR menu itself) every serial call goes straight to the real bus. Tape stays
+   and answers the drives as usual. The KERNAL only uses the mailbox while a TDrive Special IO answers (it checks TeensyROM Multi IO's descriptor
+   at `$DF38` for `TR` first); otherwise (no TR, another Special IO, the TR menu itself) every serial call goes straight to the real bus. Tape stays
    broken and `SYS64738` returns to the TR menu only while a TDrive Special IO runs, as with the served image. The banner shows the
    drive numbers there too (from 0.9.0.49: the firmware leaves them in the TR menu's registers, which the menu's own start-up reads). A `kernal-tr.bin` from
    before 0.9.0.48 has no such check: replace it (with no handler its serial calls wait out a time-out each, and under the TR menu
@@ -189,8 +189,8 @@ physical drive at 8 the SD drive becomes 9, and so on.
 
 The power-on banner shows the numbers too (`TDRIVE SD 9 USB10`): the firmware writes them into the KERNAL copy it serves once the menu's
 probe is done (a KERNAL started some other way does the same probe itself at power-on, on the real bus only, before showing them).
-`PEEK(56854)` (SD) and `PEEK(56855)` (USB) show the current numbers from the program's first instruction (0 = none; under the agent, the TR's
-"TDrive", they are at `PEEK(57094)` and `PEEK(57095)`), the directory header id shows it too (`0 "SD:/" 09 2A`), and the serial console prints the numbers
+`PEEK(56848)` (SD) and `PEEK(56849)` (USB) show the current numbers from the program's first instruction (0 = none; under the agent, the TR's
+"TDrive", they are at `PEEK(57158)` and `PEEK(57159)`), the directory header id shows it too (`0 "SD:/" 09 2A`), and the serial console prints the numbers
 at start-up. Nothing is probed when nothing needs a number (no card, or both numbers fixed). A drive that has not powered up yet when the
 program starts looks like a gap, so fix the numbers if some device boots slowly (e.g. a Wi-Fi drive).
 
@@ -290,11 +290,11 @@ hooks the KERNAL's RAM vectors (`$0314-$0333`) instead of patching the serial ro
 In 128 mode a cartridge cannot replace the C128's KERNAL, so there TDrive always runs the RAM-vector version above (the agent), on the TR
 and the TR+, whichever TDrive Special IO is the default. **VICE only so far** (`x128` with its own ROMs); nothing of it has run on a real C128 in 128 mode.
 - **Starting it.** A C128 BASIC program (one that loads at `$1C01`) picked in the TR menu starts in 128 mode (upstream TeensyROM since PR 96), with the drives
-  installed before `RUN`, the image it was picked from mounted. **Exit to C128 BASIC** (Utilities) installs them too (since 0.9.0.63). After a reset: `SYS 56852`.
+  installed before `RUN`, the image it was picked from mounted. **Exit to C128 BASIC** (Utilities) installs them too (since 0.9.0.63). After a reset: `SYS 56854` (`SYS 56852` before 0.9.0.83).
 - **BASIC 7.0's disk statements** go through the KERNAL and reach the drives: `DIRECTORY`/`CATALOG`, `DLOAD`, `DSAVE`, `DVERIFY`, `BLOAD`/`BSAVE`
   (any bank), `DOPEN`/`DCLOSE`/`APPEND`, `DS`/`DS$`, `HEADER` (`N:`), `SCRATCH`, `RENAME`, `COPY`, `CONCAT`, `COLLECT`, `BOOT`, and `LOAD`/`SAVE`/`OPEN`/`PRINT#`/`INPUT#` as on the C64.
   Paths, `CD:`, `U0>` and the other drive commands are the same.
-- **RUN/STOP+RESTORE** keeps the drives; a reset needs `SYS 56852` again.
+- **RUN/STOP+RESTORE** keeps the drives; a reset needs `SYS 56854` again.
 - **Alt button** (TR+, setting "None"): switches disks as on the C64; the border flashes in 40 columns only (done by DMA since 0.9.0.70).
 - **FAST (2 MHz)** works in VICE; whether the TR's answers keep up at 2 MHz on real hardware is not known yet. Use `SLOW` if the drives misbehave in FAST mode.
 - Everything in the TR column above applies too (programs that call the serial routines directly, or `RESTOR`, do not see the drives), and memory under
@@ -309,7 +309,7 @@ It copies between any two units, in either direction: real drive to SD/USB, SD/U
 LOAD"TDCOPY",9 : RUN        (9 when a real drive is 8; the SD drive is 8 when there is none)
 ```
 The screen takes the TeensyROM menu's colours (as TDrive Config does). A menu offers `F` (files), `D` (a whole disk) and `Q` (quit, back to BASIC with the old colours).
-Both ask for the source unit (default 8) and the destination unit (default: the SD drive, `PEEK(56854)`; type both numbers for any other combination, e.g. 8 and 9 for SD to USB) and check that both answer.
+Both ask for the source unit (default 8) and the destination unit (default: the SD drive, `PEEK(56848)`; type both numbers for any other combination, e.g. 8 and 9 for SD to USB) and check that both answer.
 
 **Files (`F`).** Lists the source disk (PRG, SEQ and USR files, 20 lines at a time) and asks what to copy: `A` for all, or numbers such as `1,3,5-8` (RETURN goes back to the menu). Existing files on
 the destination are skipped, or replaced if you answer `Y` to "replace existing". Copies go 2 KB at a time (read from the source, then written

@@ -1,9 +1,14 @@
 ; The TR mailbox: register layout, answer tokens and command numbers (d64/tdrive_io.h). Shared by the KERNAL patch
-; (patches/tdrive.s) and the plain TeensyROM's agent (vector/tdagent.s). MBX / WIN may be set with -D.
+; (patches/tdrive.s) and the plain TeensyROM's agent (vector/tdagent.s). MBX / WIN / MIO_ID may be set with -D.
 ; Constants only: including it emits no bytes.
 .ifndef MBX
-MBX = $DE10
+MBX = $DE0A                 ; the Multi IO layout's spot (TeensyROM IOServices.h); $DE10 until 0.9.0.83
 .endif
+.ifndef MIO_ID
+MIO_ID = $DF38              ; TeensyROM Multi IO's descriptor: "TR" while Multi IO (or a standalone TDrive handler) answers, then the
+.endif                      ; running set (IOS_DescFill in IOServices.h). The mailbox had its own ID bytes ($D6 $64 at +9/+10) until 0.9.0.83
+MIO_T    = $54              ; "T" ($DF38)
+MIO_R    = $52              ; "R" ($DF39)
 .ifndef TD_DMA_LOAD
 TD_DMA_LOAD = 1             ; 0: no DMA requests: LOAD asks for window blocks only (FLOAD_BLK), SAVE sends window blocks only, VERIFY takes
                             ; the stock path, as in the upstream TeensyROM build (docs/DESIGN.md 49, 51)
@@ -18,9 +23,6 @@ MBX_DATA = MBX+2
 MBX_STAT = MBX+3
 MBX_ST   = MBX+4
 MBX_LEN  = MBX+5
-MBX_ID   = MBX+9
-TD_ID0   = $D6              ; VIO_ID0_VAL / VIO_ID1_VAL in d64/tdrive_io.h
-TD_ID1   = $64
 STAT_OK      = $5A      ; answer tokens: exact values, so a misread can't pass for "done"
 STAT_NOTMINE = $A5
 STAT_SCAN    = $3C      ; "scan the serial bus first, then send this command again" (only ever answered to a LISTEN, TALK, fast LOAD / SAVE open)
