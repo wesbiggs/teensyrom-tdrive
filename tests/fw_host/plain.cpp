@@ -19,6 +19,12 @@ bool SDFullInit() { return fs_::exists(SD.root); }
 bool USBFileSystemWait() { return fs_::exists(firstPartition.root); }
 volatile uint8_t BtnPressed = 0;
 bool (*fBusSnoop)(uint16_t Address, bool R_Wn) = nullptr;
+// Multi IO (IOServices.h / IOH_MultiIO.c in the tree): on the plain TR, TDrive runs as the agent in the Multi IO set (stub.h)
+volatile IOSMask MultiIOMask = 0;
+volatile IOSCfg MultiIOLaunchCfg = 0;
+static IOSMask g_mio_saved = 0;
+uint8_t IOSDesc[IOS_DescRegs] = { 'T', 'R', 0x20, 0, 0, 0 };
+uint8_t MultiIO_Remap(uint8_t ioh) { if (ioh == IOH_MultiIO) MultiIOMask = g_mio_saved; return ioh; }
 
 #include "IO_Handlers/glue.c"   // = IOH_TDrive.c (the TR tree's IO_Handlers/)
 #include "IO_Handlers/agent.c"  // = IOH_TDriveAgent.c (the TR tree's IO_Handlers/)
@@ -37,26 +43,33 @@ int main(int argc, char **argv)
     SD.root = argv[1]; firstPartition.root = "/nonexistent-usb";
     IO1[rWRegCurrMenuWAIT] = rmtSD;
 
-    check("plain TR: the agent is the TDrive handler, named \"TDrive\"", strcmp(IOHndlr_TDriveAgent.Name, "TDrive") == 0
-          && TD_IsHandler(IOH_TDriveAgent) && !TD_IsHandler(IOH_TDrive));
-    check("plain TR: remap leaves every handler alone", TDriveSwift_Remap(IOH_Swiftlink) == IOH_Swiftlink && TDriveSwift_Remap(IOH_TDriveAgent) == IOH_TDriveAgent);
+    g_mio_saved = iosTDriveAgent;
+    MultiIOMask = iosTDriveAgent;
+    check("plain TR: Multi IO with TDrive is the agent, never a KERNAL handler (no Fab04_TDrive)",
+          TD_IsHandler(IOH_MultiIO) && !TD_IsKernalHandler(IOH_MultiIO) && !TD_IsHandler(IOH_Swiftlink));
     check("PreStart is not the agent's for another handler", !TDrive_AgentPreStart(IOH_Swiftlink));
-    check("PreStart for the agent: the drive's PreStart runs", TDrive_AgentPreStart(IOH_TDriveAgent) && vio && vioReady && vio->vd.unit[0].present);
+    g_mio_saved = 0;
+    check("... nor for Multi IO without TDrive", !TDrive_AgentPreStart(IOH_MultiIO));
+    g_mio_saved = iosTDriveAgent;
+    check("PreStart for the agent: the drive's PreStart runs", TDrive_AgentPreStart(IOH_MultiIO) && vio && vioReady && vio->vd.unit[0].present);
     check("... and asks the menu for no bus probe (rwRegScratch stays 0)", IO1[rwRegScratch] == 0);
     InitHndlr_TDriveAgent();
 
     bool same = true;
     for (unsigned i = 0; i < sizeof TD_Agent; i++) same = same && rd1((uint8_t)(TD_AgentOfs + i)) == TD_Agent[i];
-    check("IO1 $DE08..: the agent's bytes", same);
-    check("IO1 $DE00-$DE07: open bus (a SwiftLink ACIA's place)", rd1(0x00) == 0x77 && rd1(0x07) == 0x77);
+    check("IO1 $DE0A..: the agent's bytes", same && TD_AgentOfs == 0x0A);
+    check("IO1 $DE00-$DE09: open bus (the SwiftLink ACIA's and the MIDI interfaces' place)", rd1(0x00) == 0x77 && rd1(0x07) == 0x77 && rd1(0x09) == 0x77);
     wr1(0x80, 0x5C);
     check("IO1: the 6502's writes into the agent stay (its self-patched operands)", rd1(0x80) == 0x5C);
     InitHndlr_TDriveAgent();
     check("... and a new launch serves a fresh copy", rd1(0x80) == TD_Agent[0x80 - TD_AgentOfs]);
 
-    check("IO2 $DF09/$DF0A: the ID the menu's loader checks before calling INSTALL", rd2(TD_AgentRegs + VIO_ID0) == VIO_ID0_VAL && rd2(TD_AgentRegs + VIO_ID1) == VIO_ID1_VAL);
-    check("IO2 $DF0B-$DF7F: open bus", rd2(TD_AgentRegs + VIO_NREGS) == 0x77 && rd2(0x7F) == 0x77);
-    check("IO2 $DF06: DEV0 (the SD unit, automatic: 8 until the first scan)", rd2(TD_AgentRegs + VIO_DEV0) == 8);
+    check("IO2 $DF38/$DF39: Multi IO's descriptor, which the menu's loader checks before calling INSTALL",
+          rd2(IOS_DescBase) == 'T' && rd2(IOS_DescBase + 1) == 'R' && rd2(IOS_DescBase + 2) == 0x20);
+    check("IO2 $DF40: the mailbox registers", TD_AgentRegs == 0x40);
+    check("IO2 $DF00-$DF37, $DF3E-$DF3F, $DF48-$DF7F: open bus (the REU and the mouse under Multi IO)",
+          rd2(0x00) == 0x77 && rd2(0x37) == 0x77 && rd2(0x3E) == 0x77 && rd2(TD_AgentRegs + VIO_NREGS) == 0x77 && rd2(0x7F) == 0x77);
+    check("IO2 $DF46: DEV0 (the SD unit, automatic: 8 until the first scan)", rd2(TD_AgentRegs + VIO_DEV0) == 8);
 
     // an INSTALL frame (entry 0) as the agent writes it: Y X A P, the return address low byte, ST, open files, DFLTN, DFLTO
     const uint8_t frame[] = { 0, 0, 0, 0x20, (uint8_t)(TD_AgentBase + 12 + 2), 0, 0, 0, 3 };
@@ -71,9 +84,9 @@ int main(int argc, char **argv)
     // a launch into C128 mode (upstream's C128Prg.ino calls TDrive_C128Launch, docs/DESIGN.md 55)
     EEPROM.write(eepAdNextIOHndlr, IOH_Swiftlink); IO1[rwRegNextIOHndlr] = IOH_Swiftlink; vioReady = false;
     check("C128 launch, default not TDrive: the Special IO stays, no PreStart", !TDrive_C128Launch() && IO1[rwRegNextIOHndlr] == IOH_Swiftlink && !vioReady);
-    EEPROM.write(eepAdNextIOHndlr, IOH_TDriveAgent); IO1[rwRegNextIOHndlr] = IOH_TDriveAgent;
-    check("C128 launch, default TDrive: the agent, after the drive's PreStart", TDrive_C128Launch() && IO1[rwRegNextIOHndlr] == IOH_TDriveAgent && vioReady
-          && vio->vd.unit[0].present);
+    EEPROM.write(eepAdNextIOHndlr, IOH_MultiIO); IO1[rwRegNextIOHndlr] = IOH_MultiIO;
+    check("C128 launch, Multi IO with TDrive: the agent, after the drive's PreStart", TDrive_C128Launch() && IO1[rwRegNextIOHndlr] == IOH_MultiIO
+          && MultiIOLaunchCfg == miocTDriveAgent && vioReady && vio->vd.unit[0].present);
 
     printf("%s: %d failure(s)\n", fails ? "FAIL" : "PASS", fails);
     return fails ? 1 : 0;

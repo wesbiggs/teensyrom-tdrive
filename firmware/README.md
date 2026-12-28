@@ -3,59 +3,50 @@
 Implementation notes for the firmware side. Installing and using the result is described in the [top-level README](../README.md).
 The firmware is the `tdrive` branch of [wesbiggs/TeensyROM](https://github.com/wesbiggs/TeensyROM/tree/tdrive); `UPSTREAM` names the commit this
 repository tests and releases. Over upstream TeensyROM the branch adds `Fab04_TDrive` (enabled next to `Fab04_KernalReplace` in
-`Common_Defs.h`), `TDrive_Agent` and `TDrive_Any` (both boards; the agent, below), the Special IOs `IOH_TDrive` ("TDrive KERNAL"), `IOH_TDriveSwift` ("TDrive+SwiftLink") and `IOH_TDriveSwiftREU` ("TDrive+Swift+REU"), `IOH_TDriveREU` ("TDrive+REU") on the TR+ and
-`IOH_TDriveAgent` ("TDrive" on the plain TR, "TDrive Agent" on the TR+), the library under
+`Common_Defs.h`), `TDrive_Agent` and `TDrive_Any` (both boards; the agent, below), TDrive as a service of the "Multi IO" Special IO
+(`IOServices.h`, `IOH_MultiIO.c`: its KERNAL on a TR+ C64, the agent otherwise; since 0.9.0.86 TDrive has no Special IO of its own), the library under
 `MinimalBoot/Common/tdrive/` (with `td_kpatch.h`, the KERNAL patches as a table from this repository's `tools/build.py --table`, and `td_agent.h`, the agent from
 `tools/build_agent.py`, both written into a checkout by `make tr-headers`; the D64/D71/D81 engine is the tree's own `Source/Teensy/DiskImage`, which `IOH_TDrive.c` includes through `DiskImage.h`), and
-edits to upstream files: `KERNALPreStart()` and `InitHndlr_KERNALReplace_PreStart()` so the TDrive Special IOs serve their own KERNAL image
+edits to upstream files: `KERNALPreStart()` and `InitHndlr_KERNALReplace_PreStart()` so Multi IO with TDrive KERNAL serves its own KERNAL image
 (and the agent runs its PreStart), the remote commands and the `trls` exception in `SerUSBIO.ino`, the EEPROM bytes `eepAdTDriveSD` / `eepAdTDriveUSB`, the
 menu's launch-time bus probe (`MainMenu.asm`), the agent's INSTALL call in the menu's PRG loader and the C128 boot ROM, TDrive Config in the
-menu's Utilities (`tdconfig.prg.h`, built by the tree's own `tools/build-c64.mjs` from `Source/C64/TDriveConfig/tdconfig.asm`), and the SwiftLink / REU remap (`TDriveSwift_Remap()`). `git diff tdrive-base tdrive` in a TeensyROM checkout lists every edit.
+menu's Utilities (`tdconfig.prg.h`, built by the tree's own `tools/build-c64.mjs` from `Source/C64/TDriveConfig/tdconfig.asm`), and Multi IO's remap of a
+menu program's set (`MultiIO_Remap()`). The TR's own commits list every edit.
 
 ## The KERNAL image
-`KERNALPreStart()` sets `KernalImageSource` (new in `IOH_KernalReplace.c`) to `TD_KernalImage` for a TDrive Special IO and to NULL for Kernal
+`KERNALPreStart()` sets `KernalImageSource` (new in `IOH_KernalReplace.c`) to `TD_KernalImage` when Multi IO runs TDrive KERNAL and to NULL for Kernal
 Replace; `InitHndlr_KERNALReplace_PreStart()` then fills `KernalBin` from that function instead of the `<Shift-K>` file. `TD_KernalImage`
 (`IOH_TDrive.c`) takes `/TDrive/kernal.bin` from the SD card when it is there (8192 bytes, as it is), else reads `$E000-$FFFF` by DMA, checks
 the CRC-32 against `TD_KnownKernals` and lays `TD_KernalPatch` over it; anything else serves nothing (the C64's own KERNAL, drives off).
 An image that already holds every run of `TD_KernalPatch` (`TD_KernalPatchPresent`: this build's KERNAL in an EPROM or a MEGA65 core) also
 serves nothing, but its drives work: the mailbox is live whatever is served. Only a served image or that one gets the menu's bus probe
 (`tdNoMenuProbe`); docs/DESIGN.md section 45.
-When a TDrive Special IO runs, the KERNAL's cold start (`SYS64738`) sends `VIO_MENU` after reading the ID registers `$DE19/$DE1A` (`$D6 $64`).
-`docs/DESIGN.md` section 40.
+When TDrive KERNAL runs, the KERNAL's cold start (`SYS64738`) sends `VIO_MENU` after reading Multi IO's descriptor `$DF38/$DF39` (`TR`;
+the ID registers `$DE19/$DE1A`, `$D6 $64`, until 0.9.0.83). `docs/DESIGN.md` sections 40 and 73.
 
-## TDrive+SwiftLink
-`IOH_TDriveSwift.c` runs the virtual drive and the SwiftLink / Turbo232 modem together: IO1 `$DE00-$DE0F` goes to the
-SwiftLink handler, `$DE10-$DE1A` to the drive mailbox (this is why the mailbox moved off `$DE00`), IO2 `$DF80-$DFFF` to the drive window, the per-cycle
-callback to SwiftLink, and init/polling run both. When the default Special IO (EEPROM) is TDrive KERNAL, TDrive+SwiftLink or TDrive+REU, a
-built-in menu program paired with plain SwiftLink is started with this handler instead (with TDrive+Swift+REU as the default, with that one;
-`TDriveSwift_Remap()` in `KERNALPreStart()` and `IOHandlerSelectInit()`). With TDrive Agent as the default there is no combined handler: such a
-program runs with plain SwiftLink and without the drives.
-
-## TDrive+REU
-`IOH_TDriveREU.c` runs the virtual drive and the REU (`IOH_REU.c`, unchanged): IO1 `$DE10-$DE1A` is the drive mailbox, IO2 `$DF00-$DF7F` the
-REU registers, `$DF80-$DFFF` the drive window, no per-cycle callback. Init runs the REU (the 128 KB RAM1 image plus 384 KB of RAM2: the full
-512 KB, as the plain REU handler; the drive keeps no data in RAM2, which would shrink that heap, `docs/DESIGN.md` 50) and then TDrive. The REU's `$FF00` trigger would take over `fBusSnoop`, which serves the KERNAL; the IO2
-handler (`IO2Hndlr_TDriveREU`, also used by TDrive+Swift+REU) hands it back (`TDREU_Snoop`). With any TDrive KERNAL Special IO as the default (not
-TDrive Agent), menu programs paired with the REU start with this handler. `docs/DESIGN.md` section 34.
-
-## TDrive+Swift+REU
-`IOH_TDriveSwiftREU.c` adds SwiftLink to TDrive+REU (it shares its IO2 handler): IO2 `$DF00-$DF7F` goes to the REU registers, `$DF80-$DFFF` to the
-drive window. Init runs SwiftLink, then the REU (it takes the free 128 KB RAM1 image and what RAM2 is left, rounded down to a power of two), then TDrive.
-The REU's `$FF00` trigger would take over `fBusSnoop`, which serves the KERNAL; the IO2 handler hands it back (`TDREU_Snoop`). Details and
-what is untested: `docs/DESIGN.md` section 32.
+## Under Multi IO (0.9.0.86)
+TDrive is a service of the "Multi IO" Special IO, beside SwiftLink, MIDI, the REU, the USB mouse and the rest (the tree's `IOServices.h` has
+the IO map). IO1 `$DE0A-$DE11` is the KERNAL build's mailbox, `$DE0A-$DEFF` the agent's code; IO2 `$DF38-$DF3D` the descriptor, `$DF40-$DF47` the
+agent's mailbox, `$DF80-$DFFF` the window. The REU keeps `$DF00-$DF0A` and answers its registers first. Multi IO's settings page holds TDrive
+KERNAL's DMA (key `d`, `Cfg1` bit `$40`, Off by default): Off, every LOAD part, SAVE and VERIFY goes through the window; the agent always has
+its DMA hook. The combined Special IOs TDrive+SwiftLink, TDrive+REU and TDrive+Swift+REU (`IOH_TDriveSwift.c`, `IOH_TDriveREU.c`,
+`IOH_TDriveSwiftREU.c`, `TDriveSwift_Remap()`; docs/DESIGN.md sections 32 and 34) went with 0.9.0.86: Multi IO runs those services together.
+`tests/fw_host` stands in for Multi IO (the tree's `npm test` tests it) and checks TDrive's part: which running set is a TDrive handler, the
+descriptor read through TDrive's IO2 handler, the DMA setting and the C128 launch's switch to the agent.
 
 ## The agent: "TDrive" on the plain TeensyROM, "TDrive Agent" on the TR+
 `IOH_TDriveAgent.c` (gate `TDrive_Agent`, both boards) needs no Kernal Replace. The C64 keeps its own KERNAL; its RAM vectors point into a
-246-byte 6502 agent (`vector/tdagent.s`, `tdrive/td_agent.h`) served from a RAM1 page at IO1 `$DE08-$DEFF`. The page keeps the agent's own
-writes and is refreshed at init. The mailbox registers are at IO2 `$DF00-$DF0A` and the window at `$DF80`. The vector engine
+246-byte 6502 agent (`vector/tdagent.s`, `tdrive/td_agent.h`) served from a RAM1 page at IO1 `$DE0A-$DEFF` (`$DE08` until 0.9.0.83). The page keeps the agent's own
+writes and is refreshed at init. The mailbox registers are at IO2 `$DF40-$DF47` (`$DF00-$DF0A` until 0.9.0.83) and the window at `$DF80`. The vector engine
 (`tdrive/tdrive_vec.c`, `vvec_poll`) answers it, on the same drive and SD/USB glue as the KERNAL handlers (`IOH_TDrive.c`: shared parts under
 `TDrive_Any`, KERNAL parts under `Fab04_TDrive`).
 
 - `KERNALPreStart()` calls `TDrive_AgentPreStart()` first, which runs the drive's PreStart and skips the KERNAL load.
-- The menu's PRG loader calls the agent's INSTALL entry (`$DE14`) once the program is in memory, if the ID `$D6 $64` answers at `$DF09/$DF0A`.
-- After a reset, `SYS 56852` hooks the vectors again.
-- **C128 in 128 mode** (0.9.0.62, VICE only): upstream's `LaunchC128BasicPrg()` (`C128Prg.ino`) calls `TDrive_C128Launch()`, which with any
-  TDrive Special IO as the default sets the agent for that launch and runs the drive's PreStart; the C128 boot ROM's loader
+- The menu's PRG loader calls the agent's INSTALL entry (`$DE16`) once the program is in memory, when Multi IO's descriptor says the agent runs
+  (`TR` at `$DF38`, `Mask1` and `Cfg1` both with `$20`).
+- After a reset, `SYS 56854` hooks the vectors again.
+- **C128 in 128 mode** (0.9.0.62, VICE only): upstream's `LaunchC128BasicPrg()` (`C128Prg.ino`) calls `TDrive_C128Launch()`, which with TDrive
+  in the default's Multi IO set sets the agent for that launch (`MultiIOLaunchCfg`) and runs the drive's PreStart; the C128 boot ROM's loader
   (`C128PrgBoot.asm`) calls INSTALL before it types RUN. The engine tells the C128's KERNAL from the C64's at INSTALL (`$FFD5`).
   Since 0.9.0.63 Exit to C128 BASIC goes through the boot ROM too when `TDrive_C128Launch()` chose the agent (no RUN typed for it).
   Since 0.9.0.65 that INSTALL also writes the drives into BASIC 7's start-up message (` ALL RIGHTS RESERVED  TDRIVE SD 8 USB 9`), after the bus scan.
@@ -84,7 +75,7 @@ The Alt button disk switching (`SpecialBtn_TDrive`, `TD_SwitchNext`, `/tdrive-co
   `$0200-$CFFF`, else it takes the stock path through the hooked serial routines.
 * The first LISTEN / TALK / LOAD / SAVE of a run may be answered with the token `$3C`: `vcall` then runs the bus scan (`bus_scan`, ~100 bytes) and repeats the command.
   Since 0.9.0.35 the TR menu probes the bus before the launch (`TDriveProbe` in `MainMenu.asm`, docs/DESIGN.md 37), so this is only the fallback.
-* The mailbox answer is a token (`$5A` / `$A5`); a bad or missing answer in the middle of a transfer aborts it with an error. Before any mailbox write `vcall` checks the ID register `$DE19` (`td_here`, 4 tries); without a TDrive handler every call goes to the stock IEC code at once and nothing is written to IO1/IO2, so the image is harmless in a ROM socket, with another Special IO and under the TR menu (since 0.9.0.48; before, a ~1 s time-out per call). A handler that does not answer still falls back after the ~1 s time-out.
+* The mailbox answer is a token (`$5A` / `$A5`); a bad or missing answer in the middle of a transfer aborts it with an error. Before any mailbox write `vcall` checks Multi IO's descriptor `$DF38` for `T` (`td_here`, 4 tries; the ID register `$DE19` until 0.9.0.83); without a TDrive handler every call goes to the stock IEC code at once and nothing is written to IO1/IO2, so the image is harmless in a ROM socket, with another Special IO and under the TR menu (since 0.9.0.48; before, a ~1 s time-out per call). A handler that does not answer still falls back after the ~1 s time-out.
 * Smaller hooks: the cold start
   (`$FCE2`: `SYS64738` back to the TR menu), SHIFT+RUN/STOP (`$E5EE`: types `LOAD"*",8,1` and `RUN`), device 8 as the default for `LOAD`/`SAVE`/`VERIFY`
   (`$E1DA`), and the drive numbers in the power-on banner (`patches/tdbanner.s`, INITMS at `$E42D`/`$E43D`).
@@ -103,7 +94,7 @@ monitor-driven mock), and `IOH_TDrive.c` compiled as C++ with `-Wall -Wextra -We
 files through the IO1/IO2 entry points.
 
 Hardware (real C64, TR+, SD and USB): the core drive path, device numbers (`U0>`, EEPROM) and the automatic numbers with a real 1541 on the bus,
-paths, `.d64` / `.d71` / `.d81` images (TDSUITE), auto-mount and remembered mounts, TDrive+SwiftLink, remote get/set, `trls` and image swap while a
+paths, `.d64` / `.d71` / `.d81` images (TDSUITE), auto-mount and remembered mounts, TDrive+SwiftLink (the combined Special IO before 0.9.0.86), remote get/set, `trls` and image swap while a
 program runs, the Alt button. The status list, with what is not on hardware yet, is in `CLAUDE.md`.
 
 **Not yet checked on hardware** (among others): `STATUS` compared with a real drive, IRQ/STOP-key interplay during loads, DMA SAVE and VERIFY, the

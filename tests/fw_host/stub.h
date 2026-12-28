@@ -154,7 +154,7 @@ struct stcIOHandlers {
 
 struct EEPROMStub { uint8_t m[8192]; uint8_t read(int a) { return m[a]; } void write(int a, uint8_t v) { m[a] = v; } };
 extern EEPROMStub EEPROM;
-enum { eepAdTDriveSD = 4245, eepAdTDriveUSB = 4246, eepAdNextIOHndlr = 6 };
+enum { eepAdMultiIOCfg1 = 4243, eepAdTDriveSD = 4245, eepAdTDriveUSB = 4246, eepAdNextIOHndlr = 6 };
 #ifndef PLAIN_TR                                      // -DPLAIN_TR: the plain TeensyROM (no Fab04_*: no KERNAL handlers, REU, Special button)
 #define Fab04_REU
 #define Fab04_TDrive
@@ -163,7 +163,21 @@ enum { eepAdTDriveSD = 4245, eepAdTDriveUSB = 4246, eepAdNextIOHndlr = 6 };
 #endif
 #endif
 #define TDrive_Agent
-enum { IOH_None = 0, IOH_Swiftlink, IOH_REU, IOH_TDrive, IOH_TDriveSwift, IOH_TDriveSwiftREU, IOH_TDriveREU, IOH_TDriveAgent, IOH_Other };   // only the order within the real enum is irrelevant here
+enum { IOH_None = 0, IOH_Swiftlink, IOH_REU, IOH_MultiIO, IOH_Other };   // only the order within the real enum is irrelevant here
+// IOServices.h / Menu_Regs.h (the tree's Multi IO): TDrive runs only as a Multi IO service, its KERNAL or the agent (IOH_TDrive.c's
+// TD_IsHandler). main.cpp and plain.cpp set the running set and stand in for MultiIO_Remap and the descriptor.
+typedef uint16_t IOSMask;
+typedef uint16_t IOSCfg;
+#define iosTDriveKernal  0x0020                       // mioTDrive
+#define iosTDriveAgent   0x0040
+enum { miocTDriveAgent = 0x0020, miocTDriveDMA = 0x0040 };
+extern volatile IOSMask MultiIOMask;
+extern volatile IOSCfg MultiIOLaunchCfg;
+uint8_t MultiIO_Remap(uint8_t ioh);
+#define IOS_DescBase  0x38                            // IO2: Multi IO's descriptor ('T', 'R', Mask1, Mask2, Cfg1, Cfg2)
+#define IOS_DescRegs  6
+extern uint8_t IOSDesc[IOS_DescRegs];
+static inline bool IOS_DescIO2(uint8_t Address, bool R_Wn);   // below, after DataPortWriteWaitLog
 extern bool (*fBusSnoop)(uint16_t Address, bool R_Wn);
 bool KernalCheck(uint16_t Address, bool R_Wn);
 extern uint8_t HIRAM_State;
@@ -216,3 +230,11 @@ extern uint8_t g_bus_in, g_bus_out;
 inline void DataPortWriteWaitLog(uint8_t d) { g_bus_out = d; }
 inline uint8_t DataPortWaitRead() { return g_bus_in; }
 inline void TraceLogAddValidData(uint8_t) {}
+
+static inline bool IOS_DescIO2(uint8_t Address, bool R_Wn)   // IOServices.h
+{
+    const uint8_t r = (uint8_t)(Address - IOS_DescBase);
+    if (r >= IOS_DescRegs) return false;
+    if (R_Wn) DataPortWriteWaitLog(IOSDesc[r]);
+    return true;
+}

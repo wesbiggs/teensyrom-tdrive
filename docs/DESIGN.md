@@ -1709,8 +1709,8 @@ mailbox is the eight registers CMD..DEV1 (`VIO_NREGS` 8).
 
 ## 74. The `tdrive` branch rebased on TeensyROM main (0.9.0.85; host tests and VICE; not on hardware)
 
-0.9.0.84 and section 73 are the Multi IO layout on the `multiio-layout` branch (register addresses and the ID bytes change there); it is not
-part of this version, which keeps the mailbox at `$DE10` and the IDs at `$DE19/$DE1A`.
+0.9.0.84 and section 73 were the Multi IO layout on the `multiio-layout` branch (register addresses and the ID bytes change there); it was not
+part of this version, which kept the mailbox at `$DE10` and the IDs at `$DE19/$DE1A`. Both lines meet in 0.9.0.86 (section 75).
 
 `firmware/UPSTREAM` moves from `fff15d22` to `894f5cc6`, the head of the fork's `tdrive` branch. The branch was rebased, so the old
 commit is no longer on it. It is upstream main at `abab70e6`, four engine commits, and the TDrive commits (82, docs, 83, a test stub):
@@ -1733,3 +1733,35 @@ Here only `tests/fw_host` changed (the EEPROM names in its stub). The KERNAL ima
 Tested against the fetched `894f5cc6`: every target of `make test` (the py65 tests included), run as separate parallel jobs with the VICE runs on their own
 monitor ports; the tree's `npm test` (692 pass); `tools/build_firmware.sh` for `tr`, `tr-plus` and `tr-plus-dma` (TR+ main image: RAM1 free for
 local variables 51452, padding 22456; plain TR 107740 and 4248); the disassembly of `KernalCheck` (no push on entry). Not on hardware.
+
+## 75. TDrive as a Multi IO service; 0.9.0.84 and 0.9.0.85 merged (0.9.0.86; host tests; not on hardware)
+
+`main` takes both lines at once: `claude/tdrive-current` (0.9.0.85, the rebase on upstream main) and `multiio-layout` (0.9.0.84, the
+Multi IO layout of section 73). They touched different files apart from CHANGELOG.md and this file, where both entries stay.
+
+`firmware/UPSTREAM` moves to `eafc017d`, the fork's `tdrive` branch on `proto/combined-special-io` (TeensyROM's Multi IO, PR #3 of the
+fork) with the C64 command mailbox. In that tree TDrive is only a Multi IO service:
+
+* `IOH_TDrive`, `IOH_TDriveSwift`, `IOH_TDriveREU`, `IOH_TDriveSwiftREU` and `IOH_TDriveAgent` are gone as Special IOs, and with them
+  `TDriveSwift_Remap()` (sections 32 and 34). `TD_IsHandler(h)` is `h == IOH_MultiIO` with TDrive KERNAL or TDrive Agent in the running set
+  (`MultiIOMask`); `MultiIO_Remap()` turns a menu program's set into the one it runs.
+* `TDrive_C128Launch()` sets `MultiIOLaunchCfg = miocTDriveAgent` for the launch instead of rewriting the next handler.
+* TDrive's IO2 handler answers the descriptor at `$DF38-$DF3D` below the window; the rest of `$DF00-$DF7F` stays open bus for the REU.
+* `TDrive_PreStart()` hooks DMA for the KERNAL build only when `eepAdMultiIOCfg1` has `miocTDriveDMA` (Multi IO's key `d`); the agent always.
+* `U0>` writes bits 0-4 of EEPROM 4245/4246 and keeps bits 5-7.
+
+`tests/fw_host` follows. `run.py` compiles `IOH_TDrive.c` and `IOH_TDriveAgent.c` only. `stub.h` stands in for the Multi IO symbols TDrive
+uses (`MultiIOMask`, `MultiIOLaunchCfg`, `MultiIO_Remap`, the descriptor, `iosTDriveKernal` / `iosTDriveAgent`, the two cfg bits); main.cpp
+and plain.cpp give a small model of `MultiIO_Remap` over a saved set. The checks on the combined handlers (which ACIA offsets reach SwiftLink,
+the REU's `$FF00` snoop hand-back, the remap table) went with the handlers: Multi IO's own tests in the tree's `npm test` cover those parts
+now. New checks: the mailbox at `$DE0A` with `$DE00-$DE09` and `$DE12` up unmapped; which running sets are TDrive handlers; the descriptor
+through TDrive's IO2 handler, with `$DF00-$DF37` and `$DF3E-$DF7F` open; no ID registers after DEV1; the C128 launch's switch to the agent for
+a set with TDrive KERNAL or TDrive Agent and none for a set without TDrive; the DMA hook Off / On by the setting, and the agent keeping it;
+`U0>` keeping bits 5-7. The plain TR's checks moved to the agent's new addresses (`$DE0A`, mailbox `$DF40`, descriptor `$DF38`).
+
+Run here against `eafc017` with clang (as CI): every check of `fwhost`, `fwhost_nodma` (299) and `fwplain` passes. That run had a local
+stand-in for `c1541` (the cloud container had no VICE), so the three image checks at the end of `run.py` and the c1541-checked engine tests are
+CI's to confirm, as are `make test-tr-headers` and the py65 and VICE targets.
+
+`tests/asm/bustest.s` defaults to the mailbox at `$DE0A` (the mock still passes its own). `firmware/README.md` describes TDrive under
+Multi IO in place of the three combined handlers.

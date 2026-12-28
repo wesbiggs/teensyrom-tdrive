@@ -1,8 +1,25 @@
 # Changelog
 
+## v0.9.0.86
+
+### Changed
+- **TDrive is a Multi IO service only.** Built on the fork's `tdrive` branch at `eafc017`, which sits on TeensyROM's Multi IO
+  (`proto/combined-special-io`). TDrive has no Special IO of its own any more: pick "Multi IO" and turn TDrive on in its set. A TR+ runs
+  TDrive KERNAL on a C64 and the agent otherwise (a C128 in 128 mode, the plain TR, or beside Kernal Replace). The combined Special IOs
+  TDrive+SwiftLink, TDrive+REU and TDrive+Swift+REU are gone: Multi IO runs SwiftLink, the REU and the rest beside TDrive.
+  **After flashing, pick the Special IO again.** `docs/DESIGN.md` section 75.
+- **TDrive KERNAL's DMA is a setting**, Multi IO's key `d` (TR+), Off until turned on. Off, every LOAD part, SAVE and VERIFY goes through the
+  128-byte window, as the upstream build does. The agent keeps its DMA.
+- This version brings in 0.9.0.84's layout (the mailbox at `$DE0A`, the agent at `$DE0A`/`$DF40`, Multi IO's descriptor at `$DF38` in place of
+  the ID bytes), which was on its own branch until now. Rebuild `kernal-tr.bin` for `/TDrive/kernal.bin` and any KERNAL in a ROM socket.
+- The `U0>` numbers use bits 0-4 of EEPROM 4245/4246; bits 5-7 are kept for later use.
+- New in the firmware, not from this repository: a C64 program can send the TeensyROM's `$64xx` commands through Multi IO's command mailbox.
+
+Host tests (`tests/fw_host` reworked for Multi IO); **not on hardware**.
+
 ## v0.9.0.85
 
-(0.9.0.84 is the Multi IO layout on the `multiio-layout` branch, not merged here.)
+(0.9.0.84, the Multi IO layout, was on its own branch then; it is merged in 0.9.0.86.)
 
 ### Fixed
 - **Saving to a damaged or unusual image no longer risks other files on it.** From the shared disk image engine: `V` (validate) stops with

@@ -16,7 +16,7 @@ tr-tree: build/tr.stamp
 # util/ is also a directory: without .PHONY `make util` is always "up to date"
 .PHONY: tr-tree tr-headers test-tr-headers test test-agent test-d64 test-devcfg test-fw test-tdconfig test-tdcopy test-dmatest test-reset test-gate test-banner test-busscan test-menuprobe test-variants test-hash shot testdisk util
 
-# Hardware image: mailbox at IO1 ($DE10, above the SwiftLink ACIA at $DE00-$DE07)
+# Hardware image: mailbox at IO1 ($DE0A, the Multi IO layout: above the SwiftLink ACIA and MIDI at $DE00-$DE09)
 build/kernal-tr.bin: $(wildcard patches/*.s) tools/build.py
 	python3 -I tools/build.py $(STOCK) $@
 

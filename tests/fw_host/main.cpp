@@ -115,33 +115,23 @@ void DmaStubRun()
 
 #include "glue.c"          // = IOH_TDrive.c (the TR tree's IO_Handlers/) (../tdrive/*.c and ../../../DiskImage laid out by run.py)
 
-// stand-ins for IOH_Swiftlink.c: record which entry points the combined handler reaches
-static int g_sw_io1 = 0, g_sw_init = 0, g_sw_poll = 0, g_sw_cycle = 0; static uint8_t g_sw_last = 0xEE;
-void InitHndlr_SwiftLink() { g_sw_init++; }
-void IO1Hndlr_SwiftLink(uint8_t a, bool) { g_sw_io1++; g_sw_last = a; }
-void PollingHndlr_SwiftLink() { g_sw_poll++; }
-void CycleHndlr_SwiftLink(bool) { g_sw_cycle++; }
-#include "IO_Handlers/swift.c"   // = IOH_TDriveSwift.c (the TR tree's IO_Handlers/)
-
-// stand-ins for IOH_REU.c and KernalCheck: the REU's registers (command = offset 1: bit 7 execute, bit 4 "no $FF00 wait") and
-// what it does to fBusSnoop, as the real IO2Hndlr_REU / REU_FF00_W_Check do
+// stand-ins for KernalCheck (the C64 KERNAL replacement's bus snoop) and Multi IO (IOServices.h / IOH_MultiIO.c in the tree, tested
+// there): TDrive runs only as a Multi IO service. g_mio_saved is the set saved in EEPROM 4241-4242; MultiIO_Remap turns Multi IO into
+// it, with TDrive as the agent when the launch asks for that (MultiIOLaunchCfg: a C128 launch), as IOS_Run does.
 bool (*fBusSnoop)(uint16_t Address, bool R_Wn) = nullptr;
-static std::string g_order;                          // init / poll order across the three handlers
-static int g_reu_io2 = 0, g_reu_xfer = 0, g_kc = 0; static uint8_t g_reu_last = 0xEE, g_reu_regs[32];
-void SpecialBtn_REU(bool) {}
+static int g_kc = 0;
 uint32_t RAM2BytesFree() { return 0; }
-void InitHndlr_REU() { g_order += "R"; fSpecialBtnChange = &SpecialBtn_REU; }
-void PollingHndlr_REU() { g_order += "r"; }
-bool REU_FF00_W_Check(uint16_t Address, bool R_Wn) { if (Address == 0xff00 && !R_Wn) { fBusSnoop = nullptr; g_reu_xfer++; return true; } return false; }
-void IO2Hndlr_REU(uint8_t a, bool R_Wn)
+volatile IOSMask MultiIOMask = 0;
+volatile IOSCfg MultiIOLaunchCfg = 0;
+static IOSMask g_mio_saved = 0;
+uint8_t IOSDesc[IOS_DescRegs] = { 'T', 'R', 0, 0, 0, 0 };
+uint8_t MultiIO_Remap(uint8_t ioh)
 {
-    g_reu_io2++; g_reu_last = a; a &= 0x1f;
-    if (R_Wn) { g_bus_out = g_reu_regs[a]; return; }
-    g_reu_regs[a] = g_bus_in;
-    if (a == 1 && (g_bus_in & 0x80)) {
-        if (g_bus_in & 0x10) { fBusSnoop = nullptr; g_reu_xfer++; }   // immediate
-        else fBusSnoop = &REU_FF00_W_Check;                           // wait for a write to $FF00
-    }
+    if (ioh != IOH_MultiIO) return ioh;
+    IOSMask m = g_mio_saved;
+    if ((MultiIOLaunchCfg & miocTDriveAgent) && (m & iosTDriveKernal)) m = (IOSMask)((m & ~iosTDriveKernal) | iosTDriveAgent);
+    MultiIOMask = m;
+    return ioh;
 }
 bool KernalCheck(uint16_t a, bool r)
 {
@@ -150,8 +140,6 @@ bool KernalCheck(uint16_t a, bool r)
     if ((st >= DMA_S_ActiveReady && st <= DMA_S_TransferComplete) || st == DMA_S_StartDisable) g_kc_held++;
     return g_kc_takes_kernal && r && a >= 0xE000; }   // takes $E000-$FFFF reads when asked
 bool (*KernalCheckArm())(uint16_t, bool) { HIRAM_State = HIRAM_State_Unknown; return &KernalCheck; }   // a C64
-#include "IO_Handlers/tdreu.c"      // = IOH_TDriveREU.c (the TR tree's IO_Handlers/)
-#include "IO_Handlers/swiftreu.c"   // = IOH_TDriveSwiftREU.c (the TR tree's IO_Handlers/)
 #include "IO_Handlers/agent.c"      // = IOH_TDriveAgent.c (the TR tree's IO_Handlers/) ("TDrive Agent" on the TR+; tests/fw_host/plain.cpp drives it)
 
 static int fails = 0;
@@ -372,137 +360,38 @@ int main(int argc, char **argv)
     check("handler start does no storage access", g_fs_probes == 2);
     check("init allocated the mailbox", vio != NULL);
     check("erased EEPROM -> default device numbers 8/9", vio->vd.dev[0] == 8 && vio->vd.dev[1] == 9);
-    check("handler table entry named", strcmp(IOHndlr_TDrive.Name, "TDrive KERNAL") == 0 && IOHndlr_TDrive.IO1Hndlr && IOHndlr_TDrive.IO2Hndlr && IOHndlr_TDrive.PollingHndlr);
+
 
     // IO1 reads of unmapped registers must not drive the bus
     g_bus_out = 0x77; IO1Hndlr_TDrive(0x40, true);
     check("unmapped IO1 register left alone", g_bus_out == 0x77);
 
-    // the mailbox lives at $DE10; the ACIA range below it is not ours
-    g_bus_out = 0x77; IO1Hndlr_TDrive(0x00, true); IO1Hndlr_TDrive(0x03, true); IO1Hndlr_TDrive(0x07, true); IO1Hndlr_TDrive(0x08, true);
-    IO1Hndlr_TDrive(TD_MboxBase + 11, true);
-    check("mailbox is not mapped at $DE00-$DE07 or past $DE1A", g_bus_out == 0x77);
+    // the mailbox lives at $DE0A (the Multi IO layout); the SwiftLink ACIA and the MIDI interfaces below it are not ours
+    check("the mailbox is at $DE0A", TD_MboxBase == 0x0A);
+    g_bus_out = 0x77; IO1Hndlr_TDrive(0x00, true); IO1Hndlr_TDrive(0x03, true); IO1Hndlr_TDrive(0x07, true); IO1Hndlr_TDrive(0x09, true);
+    IO1Hndlr_TDrive(TD_MboxBase + VIO_NREGS, true);
+    check("mailbox is not mapped at $DE00-$DE09 or past $DE11", g_bus_out == 0x77);
     g_bus_in = 0x42; IO1Hndlr_TDrive(0x00, false);
     check("a write to $DE00 does not touch the mailbox", vioHot.arg != 0x42 && !vioHot.pending);
 
-    // combined TDrive+SwiftLink handler
-    check("combined entry named and fully wired", strcmp(IOHndlr_TDriveSwift.Name, "TDrive+SwiftLink") == 0 && strlen(IOHndlr_TDriveSwift.Name) < IOHNameLength
-          && IOHndlr_TDriveSwift.IO2Hndlr == IO2Hndlr_TDrive && IOHndlr_TDriveSwift.CycleHndlr == CycleHndlr_SwiftLink);
-    for (int a : {0x00, 0x01, 0x02, 0x03, 0x07, 0x0F}) { g_sw_last = 0xEE; IOHndlr_TDriveSwift.IO1Hndlr(a, true); check("ACIA offset goes to SwiftLink", g_sw_last == a); }
-    g_sw_io1 = 0; g_bus_in = 0x31; IOHndlr_TDriveSwift.IO1Hndlr(TD_MboxBase + VIO_ARG, false);
-    check("mailbox offset goes to TDrive, not SwiftLink", g_sw_io1 == 0 && vioHot.arg == 0x31);
-    IOHndlr_TDriveSwift.InitHndlr(); IOHndlr_TDriveSwift.PollingHndlr();
-    check("init and polling run both handlers", g_sw_init == 1 && g_sw_poll == 1);
-    EEPROM.write(eepAdNextIOHndlr, IOH_None);
-    check("remap: default Special IO not TDrive -> SwiftLink program stays plain", TDriveSwift_Remap(IOH_Swiftlink) == IOH_Swiftlink);
-    EEPROM.write(eepAdNextIOHndlr, IOH_TDrive);
-    check("remap: default TDrive -> SwiftLink program gets the combined handler", TDriveSwift_Remap(IOH_Swiftlink) == IOH_TDriveSwift);
-    EEPROM.write(eepAdNextIOHndlr, IOH_TDriveSwift);
-    check("remap: default TDrive+SwiftLink too", TDriveSwift_Remap(IOH_Swiftlink) == IOH_TDriveSwift);
-    check("remap: other handlers pass through", TDriveSwift_Remap(IOH_Other) == IOH_Other && TDriveSwift_Remap(IOH_None) == IOH_None);
-    check("remap: default TDrive+SwiftLink -> REU programs get TDrive+REU", TDriveSwift_Remap(IOH_REU) == IOH_TDriveREU);
-    EEPROM.write(eepAdNextIOHndlr, IOH_TDrive);
-    check("remap: default TDrive -> REU programs get TDrive+REU", TDriveSwift_Remap(IOH_REU) == IOH_TDriveREU);
-    EEPROM.write(eepAdNextIOHndlr, IOH_TDriveREU);
-    check("remap: default TDrive+REU -> REU programs keep it, SwiftLink programs get TDrive+SwiftLink",
-          TDriveSwift_Remap(IOH_REU) == IOH_TDriveREU && TDriveSwift_Remap(IOH_Swiftlink) == IOH_TDriveSwift
-          && TDriveSwift_Remap(IOH_Other) == IOH_Other);
-    EEPROM.write(eepAdNextIOHndlr, IOH_TDriveAgent);
-    check("remap: default TDrive Agent -> TDrive Config runs with it, REU / SwiftLink programs keep theirs (no combined agent handlers)",
-          TDriveSwift_Remap(IOH_TDrive) == IOH_TDriveAgent && TDriveSwift_Remap(IOH_REU) == IOH_REU
-          && TDriveSwift_Remap(IOH_Swiftlink) == IOH_Swiftlink);
-    check("the agent is a TDrive handler but serves no KERNAL", TD_IsHandler(IOH_TDriveAgent) && !TD_IsKernalHandler(IOH_TDriveAgent)
-          && TD_IsKernalHandler(IOH_TDriveREU));
-    check("TDrive Agent named and wired on the TR+", strcmp(IOHndlr_TDriveAgent.Name, "TDrive Agent") == 0
-          && IOHndlr_TDriveAgent.IO1Hndlr == IO1Hndlr_TDriveAgent && IOHndlr_TDriveAgent.IO2Hndlr == IO2Hndlr_TDriveAgent);
-    EEPROM.write(eepAdNextIOHndlr, IOH_None);
-    check("remap: default not TDrive -> REU program stays plain", TDriveSwift_Remap(IOH_REU) == IOH_REU);
-
-    // TDrive+REU: the drive and the full REU, no SwiftLink
-    check("TDrive+REU named and wired", strcmp(IOHndlr_TDriveREU.Name, "TDrive+REU") == 0 && strlen(IOHndlr_TDriveREU.Name) < IOHNameLength
-          && IOHndlr_TDriveREU.IO1Hndlr == IO1Hndlr_TDrive && IOHndlr_TDriveREU.IO2Hndlr == IO2Hndlr_TDriveREU
-          && IOHndlr_TDriveREU.CycleHndlr == nullptr && IOHndlr_TDriveSwiftREU.IO2Hndlr == IO2Hndlr_TDriveREU);
-    {
-        g_sw_io1 = 0; g_bus_out = 0x77; IOHndlr_TDriveREU.IO1Hndlr(0x02, true);
-        g_bus_in = 0x32; IOHndlr_TDriveREU.IO1Hndlr(TD_MboxBase + VIO_ARG, false);
-        check("TDrive+REU: $DE00-$DE0F unanswered, the mailbox at $DE10", g_sw_io1 == 0 && g_bus_out == 0x77 && vioHot.arg == 0x32);
-        g_order.clear(); g_sw_init = 0; g_sw_poll = 0; fSpecialBtnChange = nullptr;
-        IO1[rwRegPwrUpDefaults2] = rpud2AltBtnAutoLaunch;
-        IOHndlr_TDriveREU.InitHndlr();
-        check("TDrive+REU init: REU, no SwiftLink, alt button stays 'save REU'", g_order == "R" && g_sw_init == 0 && fSpecialBtnChange == &SpecialBtn_REU);
-        IO1[rwRegPwrUpDefaults2] = rpud2AltBtnNone;
-        IOHndlr_TDriveREU.InitHndlr();
-        check("TDrive+REU init: alt button 'None' -> TDrive disk switching", fSpecialBtnChange == &SpecialBtn_TDrive);
-        IO1[rwRegPwrUpDefaults2] = 0;
-        g_order.clear(); IOHndlr_TDriveREU.PollingHndlr();
-        check("TDrive+REU polls the REU and the drive, not SwiftLink", g_order == "r" && g_sw_poll == 0);
-        fBusSnoop = &KernalCheck; g_reu_xfer = 0;
-        g_bus_in = 0x80; IOHndlr_TDriveREU.IO2Hndlr(0x01, false);
-        check("TDrive+REU: $FF00-armed REU command keeps KernalCheck behind our snoop", fBusSnoop == &TDREU_Snoop);
-        check("TDrive+REU: the $FF00 write starts the transfer, KernalCheck back", fBusSnoop(0xff00, false) && g_reu_xfer == 1 && fBusSnoop == &KernalCheck);
-        fBusSnoop = nullptr;
+    // TDrive is a Multi IO service: its KERNAL (TR+) or the agent, never a Special IO of its own (IOH_TDrive.c's TD_IsHandler)
+    MultiIOMask = iosTDriveKernal;
+    check("Multi IO with TDrive KERNAL: a TDrive handler that serves a KERNAL", TD_IsHandler(IOH_MultiIO) && TD_IsKernalHandler(IOH_MultiIO));
+    MultiIOMask = iosTDriveAgent;
+    check("Multi IO with TDrive Agent: a TDrive handler, no KERNAL", TD_IsHandler(IOH_MultiIO) && !TD_IsKernalHandler(IOH_MultiIO));
+    MultiIOMask = 0;
+    check("Multi IO without TDrive, and every other Special IO: not TDrive's",
+          !TD_IsHandler(IOH_MultiIO) && !TD_IsHandler(IOH_REU) && !TD_IsHandler(IOH_Swiftlink) && !TD_IsHandler(IOH_Other));
+    MultiIOMask = iosTDriveKernal;
+    {   // IO2: the descriptor below the window, the rest of $DF00-$DF7F open bus (the REU's under Multi IO)
+        uint8_t got[IOS_DescRegs]; bool same = true;
+        for (int r = 0; r < IOS_DescRegs; r++) { g_bus_out = 0x77; IO2Hndlr_TDrive((uint8_t)(IOS_DescBase + r), true); got[r] = g_bus_out; same = same && got[r] == IOSDesc[r]; }
+        check("IO2 $DF38-$DF3D: Multi IO's descriptor ('T' 'R' ...)", same && got[0] == 'T' && got[1] == 'R');
+        g_bus_out = 0x77; IO2Hndlr_TDrive(0x00, true); IO2Hndlr_TDrive(0x37, true); IO2Hndlr_TDrive(0x3E, true); IO2Hndlr_TDrive(0x7F, true);
+        check("IO2 $DF00-$DF37 and $DF3E-$DF7F: open bus", g_bus_out == 0x77);
+        g_bus_in = 0x42; IO2Hndlr_TDrive(0x38, false);
+        check("a write to the descriptor changes nothing", IOSDesc[0] == 'T');
     }
-
-    // combined TDrive+Swift+REU handler
-    check("REU combo named and wired", strcmp(IOHndlr_TDriveSwiftREU.Name, "TDrive+Swift+REU") == 0 && strlen(IOHndlr_TDriveSwiftREU.Name) < IOHNameLength
-          && IOHndlr_TDriveSwiftREU.IO1Hndlr == IO1Hndlr_TDriveSwift && IOHndlr_TDriveSwiftREU.CycleHndlr == CycleHndlr_SwiftLink);
-    g_sw_last = 0xEE; IOHndlr_TDriveSwiftREU.IO1Hndlr(0x02, true);
-    check("REU combo: ACIA offsets go to SwiftLink", g_sw_last == 0x02);
-    {
-        int bad = 0;
-        for (int a = 0; a < 0x80; a++) { g_reu_last = 0xEE; g_bus_out = 0x77; IOHndlr_TDriveSwiftREU.IO2Hndlr((uint8_t)a, true); if (g_reu_last != a) bad++; }
-        check("REU combo: $DF00-$DF7F go to the REU", bad == 0);
-        g_reu_io2 = 0;
-        for (int a = 0; a < VIO_WIN; a++) { g_bus_in = (uint8_t)(a ^ 0x5A); IOHndlr_TDriveSwiftREU.IO2Hndlr((uint8_t)(VIO_WIN_OFS + a), false); }
-        for (int a = 0; a < VIO_WIN; a++) { IOHndlr_TDriveSwiftREU.IO2Hndlr((uint8_t)(VIO_WIN_OFS + a), true); if (g_bus_out != (a ^ 0x5A)) bad++; }
-        check("REU combo: $DF80-$DFFF are the TDrive window, the REU never sees them", bad == 0 && g_reu_io2 == 0);
-        check("window index 0 is $DF80", wr_(0) == 0x5A && vioHot.window[0] == 0x5A);
-        g_bus_out = 0x77; IO2Hndlr_TDrive(0x00, true); IO2Hndlr_TDrive(0x7F, true);
-        check("plain TDrive leaves $DF00-$DF7F unanswered", g_bus_out == 0x77);
-        g_bus_in = 0x99; IO2Hndlr_TDrive(0x10, false);
-        check("a write to $DF10 does not reach the window", vioHot.window[0x10] == (0x10 ^ 0x5A));
-    }
-    // init order: SwiftLink, REU, TDrive (TDrive re-stages the KERNAL hook and may take the alt button after the REU)
-    g_order.clear(); g_sw_init = 0; fSpecialBtnChange = nullptr;
-    IO1[rwRegPwrUpDefaults2] = rpud2AltBtnAutoLaunch;
-    IOHndlr_TDriveSwiftREU.InitHndlr();
-    check("REU combo init: SwiftLink before REU", g_sw_init == 1 && g_order == "R");
-    check("REU combo init: alt button stays 'save REU' when the setting is not None", fSpecialBtnChange == &SpecialBtn_REU);
-    IO1[rwRegPwrUpDefaults2] = rpud2AltBtnNone;
-    IOHndlr_TDriveSwiftREU.InitHndlr();
-    check("REU combo init: alt button 'None' -> TDrive disk switching", fSpecialBtnChange == &SpecialBtn_TDrive);
-    IO1[rwRegPwrUpDefaults2] = 0;
-    g_order.clear(); g_sw_poll = 0; IOHndlr_TDriveSwiftREU.PollingHndlr();
-    check("REU combo polls all three", g_sw_poll == 1 && g_order == "r");
-    // the bus-snoop hook: KernalCheck must keep serving the KERNAL through every REU command
-    {
-        fBusSnoop = &KernalCheck; g_reu_xfer = 0;
-        auto cmd = [](uint8_t v) { g_bus_in = v; IOHndlr_TDriveSwiftREU.IO2Hndlr(0x01, false); };
-        g_bus_in = 0x12; IOHndlr_TDriveSwiftREU.IO2Hndlr(0x02, false);
-        check("REU register write that starts nothing leaves KernalCheck", fBusSnoop == &KernalCheck);
-        cmd(0x90);
-        check("immediate REU command: transfer, KernalCheck back", g_reu_xfer == 1 && fBusSnoop == &KernalCheck);
-        cmd(0x80);
-        check("$FF00-armed REU command: our snoop, not the REU's", fBusSnoop == &TDREU_Snoop);
-        g_kc = 0;
-        check("armed: other cycles still go to KernalCheck", !fBusSnoop(0xE000, true) && !fBusSnoop(0xff00, true) && g_kc == 2 && g_reu_xfer == 1);
-        check("armed: the $FF00 write starts the transfer", fBusSnoop(0xff00, false) && g_reu_xfer == 2);
-        check("after the trigger KernalCheck is back", fBusSnoop == &KernalCheck);
-        cmd(0x80); cmd(0x80);
-        check("armed twice: still our snoop", fBusSnoop == &TDREU_Snoop);
-        cmd(0x90);
-        check("armed, then an immediate command: KernalCheck back", fBusSnoop == &KernalCheck && g_reu_xfer == 3);
-        cmd(0x80); fBusSnoop(0xff00, false);
-        check("re-arm after a trigger works", fBusSnoop == &KernalCheck && g_reu_xfer == 4);
-        fBusSnoop = nullptr;
-    }
-    EEPROM.write(eepAdNextIOHndlr, IOH_TDriveSwiftREU);
-    check("remap: default TDrive+Swift+REU -> SwiftLink programs get it, REU programs the full REU of TDrive+REU",
-          TDriveSwift_Remap(IOH_Swiftlink) == IOH_TDriveSwiftREU && TDriveSwift_Remap(IOH_REU) == IOH_TDriveREU);
-    check("remap: default TDrive+Swift+REU, others pass through", TDriveSwift_Remap(IOH_Other) == IOH_Other && TDriveSwift_Remap(IOH_None) == IOH_None);
-    check("TD_IsHandler covers the four TDrive Special IOs", TD_IsHandler(IOH_TDrive) && TD_IsHandler(IOH_TDriveSwift) && TD_IsHandler(IOH_TDriveSwiftREU)
-          && TD_IsHandler(IOH_TDriveREU)
-          && !TD_IsHandler(IOH_REU) && !TD_IsHandler(IOH_Swiftlink));
     EEPROM.write(eepAdNextIOHndlr, 0xFF);
     memset(EEPROM.m + eepAdTDriveSD, 0xFF, 2);
 
@@ -715,8 +604,10 @@ int main(int argc, char **argv)
     check("device 4 -> not mine", (nm & 0x100) != 0);
 
     // ---- device numbers persisted in EEPROM, changeable from BASIC (U0>+CHR$(n)) ----
+    const uint8_t hi0 = EEPROM.m[eepAdTDriveSD] & 0xE0, hi1 = EEPROM.m[eepAdTDriveUSB] & 0xE0;
     cmd15(std::string("U0>") + char(10));                   // OPEN15,8,15,"U0>"+CHR$(10)
-    check("U0> wrote unit 0 to EEPROM (10), unit 1 default (0)", EEPROM.m[eepAdTDriveSD] == 10 && EEPROM.m[eepAdTDriveUSB] == 0);
+    check("U0> wrote unit 0 to EEPROM (10), unit 1 default (0), in bits 0-4", (EEPROM.m[eepAdTDriveSD] & 0x1F) == 10 && (EEPROM.m[eepAdTDriveUSB] & 0x1F) == 0);
+    check("... bits 5-7 (reserved) kept as they were", (EEPROM.m[eepAdTDriveSD] & 0xE0) == hi0 && (EEPROM.m[eepAdTDriveUSB] & 0xE0) == hi1);
     nm = call(TD_LISTEN, 8);                                // 8 is now a real-bus device
     check("device 8 -> not mine after renumbering", (nm & 0x100) != 0);
     nm = call(TD_LISTEN, 10); call(TD_UNLSN);
@@ -1260,11 +1151,10 @@ int main(int argc, char **argv)
 
     }
 
-    // ---- the ID registers the KERNAL's reset hook reads ----
-    check("ID registers read $D6 $64 (the reset hook's VIO_MENU gate)", r1(VIO_ID0) == 0xD6 && r1(VIO_ID1) == 0x64);
-    w1(VIO_ID0, 0); check("ID registers ignore writes", r1(VIO_ID0) == 0xD6);
+    // ---- no ID registers any more: the KERNAL's reset hook and gate read Multi IO's descriptor (IO2 $DF38) ----
+    check("the mailbox has 8 registers, DEV1 last", VIO_NREGS == 8 && VIO_DEV1 == 7);
     g_bus_out = 0x77; IO1Hndlr_TDrive(TD_MboxBase + VIO_NREGS, true);
-    check("the register after ID1 is not driven", g_bus_out == 0x77);
+    check("the register after DEV1 is not driven", g_bus_out == 0x77);
 
     // ---- the KERNAL image (TD_KernalImage): /TDrive/kernal.bin, else the C64's own ROM patched in memory ----
     {
@@ -1367,17 +1257,27 @@ int main(int argc, char **argv)
 
     // a launch into C128 mode (upstream's C128Prg.ino, docs/DESIGN.md 55): the MMU never maps a cartridge's KERNAL in there, so any
     // TDrive default runs as the agent; Kernal Replace (upstream drops it itself) and the rest are left alone
-    for (uint8_t def : {IOH_TDrive, IOH_TDriveSwift, IOH_TDriveSwiftREU, IOH_TDriveREU, IOH_TDriveAgent}) {
-        EEPROM.write(eepAdNextIOHndlr, def); IO1[rwRegNextIOHndlr] = def; vioReady = false;
+    for (IOSMask set : {(IOSMask)iosTDriveKernal, (IOSMask)iosTDriveAgent}) {
+        g_mio_saved = set; MultiIOLaunchCfg = 0;
+        EEPROM.write(eepAdNextIOHndlr, IOH_MultiIO); IO1[rwRegNextIOHndlr] = IOH_MultiIO; vioReady = false;
         memset(KernalBin, 0x5A, 64);
         bool agent = TDrive_C128Launch();
-        char what[120];
-        snprintf(what, sizeof what, "C128 launch, default %d: the agent, after the drive's PreStart (no KERNAL banner bytes)", def);
-        check(what, agent && IO1[rwRegNextIOHndlr] == IOH_TDriveAgent && vioReady && KernalBin[0] == 0x5A && IO1[rwRegScratch] == 0);
+        char what[140];
+        snprintf(what, sizeof what, "C128 launch, Multi IO with TDrive %s: the agent for this launch, after the drive's PreStart (no KERNAL banner bytes)",
+                 set == iosTDriveKernal ? "KERNAL" : "Agent");
+        check(what, agent && IO1[rwRegNextIOHndlr] == IOH_MultiIO && MultiIOLaunchCfg == miocTDriveAgent && vioReady && KernalBin[0] == 0x5A
+              && IO1[rwRegScratch] == 0);
+        MultiIO_Remap(IOH_MultiIO);
+        check("... and the running set has the agent, not the KERNAL", (MultiIOMask & iosTDriveAgent) && !(MultiIOMask & iosTDriveKernal));
     }
-    EEPROM.write(eepAdNextIOHndlr, IOH_Other); IO1[rwRegNextIOHndlr] = IOH_Other; vioReady = false;
-    check("C128 launch, default not TDrive: untouched, no PreStart (an empty program: upstream's plain reset)",
-          !TDrive_C128Launch() && IO1[rwRegNextIOHndlr] == IOH_Other && !vioReady);
+    g_mio_saved = 0; MultiIOLaunchCfg = 0;
+    for (uint8_t def : {(uint8_t)IOH_MultiIO, (uint8_t)IOH_Other}) {
+        EEPROM.write(eepAdNextIOHndlr, def); IO1[rwRegNextIOHndlr] = def; vioReady = false;
+        check(def == IOH_MultiIO ? "C128 launch, Multi IO without TDrive: untouched, no PreStart"
+                                 : "C128 launch, default not TDrive: untouched, no PreStart (an empty program: upstream's plain reset)",
+              !TDrive_C128Launch() && IO1[rwRegNextIOHndlr] == def && MultiIOLaunchCfg == 0 && !vioReady);
+    }
+    MultiIOMask = iosTDriveKernal;
     EEPROM.write(eepAdNextIOHndlr, IOH_None);
 
     // ---- the border flash by DMA ($D020), under the KERNAL handlers and the agent alike (TR+; DESIGN.md 57-58) ----
@@ -1463,6 +1363,20 @@ int main(int argc, char **argv)
         check("... and without the line the flash holds again", !tdNoDma && g_holds > 0);
         IO1[rwRegPwrUpDefaults2] = 0; fSpecialBtnChange = nullptr;
     }
+
+#ifdef Fab04_TDriveDMALoad
+    // ---- TDrive KERNAL's DMA follows Multi IO's setting (key d, Cfg1 $40); the agent keeps it ----
+    {
+        const uint8_t cfg = EEPROM.read(eepAdMultiIOCfg1);
+        EEPROM.write(eepAdMultiIOCfg1, (uint8_t)(cfg & ~miocTDriveDMA)); TDrive_PreStart(false);
+        check("TDrive KERNAL DMA Off: no DMA hook, every LOAD part / SAVE / VERIFY through the window", vio->dma_write == nullptr && vio->dma_read == nullptr);
+        TDrive_PreStart(true);
+        check("... the agent keeps its DMA hook", vio->dma_write != nullptr && vio->dma_read != nullptr);
+        EEPROM.write(eepAdMultiIOCfg1, (uint8_t)(cfg | miocTDriveDMA)); TDrive_PreStart(false);
+        check("TDrive KERNAL DMA On: the hook is set", vio->dma_write != nullptr && vio->dma_read != nullptr);
+        EEPROM.write(eepAdMultiIOCfg1, cfg);
+    }
+#endif
 
     printf("%s\n", fails ? "FAILED" : "ALL OK");
     return fails ? 1 : 0;

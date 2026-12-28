@@ -15,8 +15,9 @@ try:
     # the tree's layout: Common/IO_Handlers/IOH_TDrive*.c, Common/tdrive/ (generated headers included) and Source/Teensy/DiskImage
     base, di = tmp / COMMON, tmp / "Source/Teensy/DiskImage"
     (base / "IO_Handlers").mkdir(parents=True); di.mkdir(parents=True)
-    for src, dst in (("IOH_TDrive.c", "glue.c"), ("IOH_TDriveSwift.c", "swift.c"), ("IOH_TDriveREU.c", "tdreu.c"),
-                     ("IOH_TDriveSwiftREU.c", "swiftreu.c"), ("IOH_TDriveAgent.c", "agent.c")):
+    # TDrive's own handlers only: it runs as a Multi IO service (IOServices.h, IOH_MultiIO.c), which the tree's npm test covers and
+    # tests/fw_host/stub.h stands in for (the combined TDrive+SwiftLink / +REU handlers went with 0.9.0.86)
+    for src, dst in (("IOH_TDrive.c", "glue.c"), ("IOH_TDriveAgent.c", "agent.c")):
         shutil.copy(TR / COMMON / "IO_Handlers" / src, base / "IO_Handlers" / dst)
     shutil.copytree(TR / COMMON / "tdrive", base / "tdrive")
     for f in (TR / "Source/Teensy/DiskImage").iterdir():
