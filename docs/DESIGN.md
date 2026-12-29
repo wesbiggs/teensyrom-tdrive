@@ -1766,7 +1766,7 @@ CI's to confirm, as are `make test-tr-headers` and the py65 and VICE targets.
 `tests/asm/bustest.s` defaults to the mailbox at `$DE0A` (the mock still passes its own). `firmware/README.md` describes TDrive under
 Multi IO in place of the three combined handlers.
 
-## 76. The 6502 sources move to the fork's `tdrive` branch (0.9.0.87; build and test layout; not on hardware)
+## 76. The 6502 sources move to the fork's `tdrive` branch (0.9.1-tdrive-87; build and test layout; not on hardware)
 
 Travis's rule for TeensyROM's repository: its tests may run 6510 code on the tree's own emulator (`tools/lib/mos6502.mjs`), not in VICE,
 and nothing that needs a Commodore ROM goes in. Section 71 moved the firmware there; this section moves the rest that fits the rule.

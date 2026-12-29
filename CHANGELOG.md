@@ -1,6 +1,9 @@
 # Changelog
 
-## v0.9.0.87
+Versions are named as the firmware build tags them, `v<TeensyROM version>-tdrive-<firmware/REV>`, from 0.9.1-tdrive-87 on.
+0.9.0.81 to 0.9.0.86 below were already built and released as `0.9.1-tdrive-81` to `0.9.1-tdrive-86`.
+
+## v0.9.1-tdrive-87
 
 ### Changed
 - **TDCOPY is in the TeensyROM menu**, as "TDrive Copy Utility" under Utilities (with Multi IO and TDrive on). Its guide is the fork's
