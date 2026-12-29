@@ -70,7 +70,7 @@ The Alt button disk switching (`SpecialBtn_TDrive`, `TD_SwitchNext`, `/tdrive-co
 * The 8 serial entry points (`LISTEN TALK SECOND TKSA CIOUT ACPTR UNLSN UNTLK`) `JMP` into stubs that ask the mailbox
   whether the transaction is for one of the virtual drives; "not mine" replays the displaced instructions into the stock routine.
 * `LOAD` (`$F4C8`) and `SAVE` (`$F605`) get block-transfer fast paths (any device is offered to the Teensy first; ~one extra mailbox round trip when the device is a real drive):
-  128-byte window blocks, or with the `-DMA` firmware parts of up to 2 KB that the Teensy writes into / reads from RAM by DMA (`VIO_FLOAD_DMA`, `VIO_FSAVE_DMA`;
+  128-byte window blocks, or, with Multi IO's TDrive DMA (setting d) On, parts of up to 2 KB that the Teensy writes into / reads from RAM by DMA (`VIO_FLOAD_DMA`, `VIO_FSAVE_DMA`;
   docs/DESIGN.md 49, 51). `VERIFY` is compared by the Teensy (`VIO_FVERIFY_OPEN`) when the firmware can read RAM by DMA and the whole file lies in
   `$0200-$CFFF`, else it takes the stock path through the hooked serial routines.
 * The first LISTEN / TALK / LOAD / SAVE of a run may be answered with the token `$3C`: `vcall` then runs the bus scan (`bus_scan`, ~100 bytes) and repeats the command.

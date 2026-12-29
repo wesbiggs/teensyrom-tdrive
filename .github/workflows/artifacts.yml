@@ -1,11 +1,10 @@
 # Build artifacts: everything a release ships, attached to the GitHub release when one is published.
-# Firmware: three hex files with tools/build_firmware.sh (the commit of the fork's tdrive branch in firmware/UPSTREAM,
+# Firmware: two hex files with tools/build_firmware.sh (the commit of the fork's tdrive branch in firmware/UPSTREAM,
 # TeensyROM's own build script):
-#   tr           TeensyROM_<ver>-tdrive-<REV>_full.hex        plain TR, without DMA LOAD
-#   tr-plus      TeensyROM+_<ver>-tdrive-<REV>_full.hex       TR+, without DMA LOAD (the TD_DMA_LOAD=0 build, docs/DESIGN.md 49)
-#   tr-plus-dma  TeensyROM+_<ver>-tdrive-<REV>-DMA_full.hex   TR+ with DMA LOAD (Fab04_TDriveDMALoad)
+#   tr           TeensyROM_<ver>-tdrive-<REV>_full.hex        plain TR
+#   tr-plus      TeensyROM+_<ver>-tdrive-<REV>_full.hex       TR+; TDrive's DMA is Multi IO's setting d (docs/DESIGN.md 77)
 # <ver> is upstream's TRVersion; -tdrive-<REV> is upstream's special-build --tag (firmware/REV), also on the C64 banner (docs/DESIGN.md 69).
-# The plain TR hex has no TDrive yet (TDrive sits under Fab04_KernalReplace, TR+ only); it is built so the release carries both boards' files.
+# The plain TR hex has TDrive as the agent only, without DMA (TDrive KERNAL and the DMA need the TR+).
 # Test files (tools/make_testdisk.py, tests/basic/README.md), to copy to the root of the SD card or USB stick:
 #   tdtest.d64   TDSUITE, DMATEST, LOADTEST's data files, HELLO, BIG, TDCOPY, TDrive Config
 #   tdbad.d64    TDSUITE's bad-sector image (section 5)
@@ -33,7 +32,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [tr, tr-plus, tr-plus-dma]
+        target: [tr, tr-plus]
     steps:
       - uses: actions/checkout@v7
 
@@ -49,10 +48,6 @@ jobs:
             ~/Arduino/libraries
           key: arduino-teensy-1.61.0-crc32-2.0.1
 
-      # ACME: the builds without DMA LOAD rebuild the KERNAL table from the tree's tdkernal.asm with tools/build.py -D TD_DMA_LOAD=0
-      - name: Install ACME
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq acme
-
       - name: Build ${{ matrix.target }}
         run: tools/build_firmware.sh ${{ matrix.target }} build/release --install-toolchain
 
@@ -64,7 +59,7 @@ jobs:
           TAG: ${{ github.event.release.tag_name }}
         run: |
           hex=$(ls build/release/*.hex)
-          ver=$(basename "$hex" | sed -E 's/^TeensyROM\+?_(.*)_full\.hex$/\1/; s/-DMA$//')
+          ver=$(basename "$hex" | sed -E 's/^TeensyROM\+?_(.*)_full\.hex$/\1/')
           echo "hex $hex, version $ver, tag $TAG"
           case "$TAG" in
             v[0-9]*) [ "$TAG" = "v$ver" ] || { echo "::error::tag $TAG does not match the firmware version $ver (firmware/REV)"; exit 1; } ;;
@@ -124,6 +119,6 @@ jobs:
           TAG: ${{ github.event.release.tag_name }}
         run: |
           ls -l hex testfiles
-          [ "$(ls hex/*.hex | wc -l)" = 3 ] || { echo "::error::expected three hex files"; exit 1; }
+          [ "$(ls hex/*.hex | wc -l)" = 2 ] || { echo "::error::expected two hex files"; exit 1; }
           for f in tdtest.d64 tdbad.d64 tdplain.prg; do [ -f "testfiles/$f" ] || { echo "::error::$f missing"; exit 1; }; done
           gh release upload "$TAG" hex/*.hex testfiles/tdtest.d64 testfiles/tdbad.d64 testfiles/tdplain.prg --clobber --repo "$GITHUB_REPOSITORY"

@@ -30,7 +30,7 @@ Please raise a GitHub issue if you find a non-working configuration.
 The `TDSUITE` test program passes on a real C64 on both the SD and the USB unit: `.d64` / `.d71` / `.d81` images made with `N:`, direct sector access,
 `C:` copy, REL files, append, `V` validate, `L:` / `W-` lock and write protect, bad sectors, plain files from the card, `MD:` / `RD:`, CMD paths and `S:` on images.
 Still **not run on a real C64**: the machine-code TDCOPY, the default device 8, TDrive+REU, `STATUS` compared with a real drive, RUN/STOP during a load,
-and the `-DMA` firmware's LOAD (timed on a C128 in C64 mode only); its DMA `SAVE` and `VERIFY` have not run on any hardware yet.
+and the DMA LOAD (Multi IO's setting d on a TR+; timed on a C128 in C64 mode only); DMA `SAVE` and `VERIFY` have not run on any hardware yet.
 The test disk (`make testdisk`, see [Building and testing](#building-and-testing)) has `TDSUITE`, whose menu covers most of them.
 
 The original TR does not have the Kernal Replace functionality needed for this software. A more limited TR version, hooking the KERNAL's RAM vectors instead, is in the firmware since 0.9.0.58 but has only run in VICE; see [TR+ and TR compared](#tr-and-tr-compared) for what it keeps and loses.
@@ -241,8 +241,8 @@ With the TR menu showing (no program running) the same commands show and change 
 ### Supported
 | Feature | Notes |
 |---|---|
-| `LOAD` / `SAVE` | Fast path, 128 B per mailbox transaction; on the TR+ `-DMA` firmware up to 2 KB at a time by DMA (`SAVE` from `$0200-$CFFF`; DMA `SAVE` not on hardware yet) |
-| `VERIFY` | On the TR+ `-DMA` firmware compared by the TR+ (DMA reads) when the whole file lies in `$0200-$CFFF` (not on hardware yet); otherwise the byte path |
+| `LOAD` / `SAVE` | Fast path, 128 B per mailbox transaction; on a TR+ with Multi IO's setting d (TDrive DMA) On, up to 2 KB at a time by DMA (`SAVE` from `$0200-$CFFF`; DMA `SAVE` not on hardware yet) |
+| `VERIFY` | On a TR+ with TDrive DMA On, compared by the TR+ (DMA reads) when the whole file lies in `$0200-$CFFF` (not on hardware yet); otherwise the byte path |
 | `OPEN` / `PRINT#` / `INPUT#` | Byte path |
 | File types | PRG, SEQ, USR, REL |
 | Wildcards | |

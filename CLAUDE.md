@@ -12,6 +12,8 @@ Full design and per-milestone notes: `docs/DESIGN.md` (sections in order of cons
 Firmware integration and usage: `firmware/README.md`.
 
 ## Status (read this first)
+* **0.9.1-tdrive-88: one TR+ build** (docs/DESIGN.md 77): no `-DMA` build; Multi IO's setting d ("TDrive DMA", Off by default) covers the
+  agent as well as TDrive KERNAL. Built on the fork's `tdrive-agent-dma` branch until that is merged into `tdrive`.
 * **0.9.1-tdrive-87: the 6502 sources and their ROM-free tests live on the fork's `tdrive` branch** (docs/DESIGN.md 76). `patches/`, `vector/`,
   `util/tdcopy.s` and their py65 tests are gone; the KERNAL patch, the agent and TDCOPY are ACME there, byte-identical to the ca65 builds in
   every variant this repository uses. TDCOPY is "TDrive Copy Utility" in the TR menu's Utilities. What stays here needs VICE or ROMs.
@@ -266,7 +268,7 @@ Firmware integration and usage: `firmware/README.md`.
 * 0.9.0.43: **the firmware patches the C64's own KERNAL** (docs/DESIGN.md 40). The TDrive Special IOs no longer use the `<Shift-K>` file (it stays the plain
   Kernal Replace's): `TD_KernalImage` (`IOH_TDrive.c`, through the new `KernalImageSource` hook in `IOH_KernalReplace.c`, set by `KERNALPreStart()`) serves
   `sd:/TDrive/kernal.bin` as it is when present, else reads `$E000-$FFFF` by DMA (`PerformDMA`, 8 x 1 KB) and, if its CRC-32 is on `TD_KnownKernals`
-  (901227-03, -02, SX-64 251104-04, C128 C64-mode 325179-01 / 325182-01), lays `TD_KernalPatch` over it (`td_kpatch.h` from `tools/build.py --table`:
+  (901227-03, -02, SX-64 251104-04, C128 C64-mode 325179-01 / 325182-01), lays `TD_KernalPatch` over it (`td_kpatch.h`, generated in the tree from its ACME source:
   our bytes only, shipped in the patch). Anything else: nothing served, drives off, serial message. Also **`SYS64738` back to the TR menu**:
   `P_FCE2` jumps to `rst_hook` (33 bytes at `$F875-$F8CF`, the cassette IRQ set-up), which sends `VIO_MENU` only after the new read-only
   ID registers `$DE19/$DE1A` read `$D6 $64` (the menu's handler has SID init bytes there during a launch reset); since 0.9.0.84 the descriptor `$DF38/$DF39` reads `TR`. No off switch (owner's call).
@@ -315,7 +317,7 @@ TeensyROM's `tdrive` branch (wesbiggs/TeensyROM; `firmware/UPSTREAM` names the c
   tools/c64/             the 6502 tests on the tree's emulator (KERNAL patch, TDrive Config, menu probe, TDCOPY), Source/Teensy/tests/*.test.js the host ones
 bringup/banner.s  proof patch (`TRTDRIVE 64 BASIC V2`), only in `make build/kernal-banner.bin`
 firmware/       README.md (how the firmware works), REV (the TDrive version), UPSTREAM (the TeensyROM commit and repository the tests and releases use)
-tools/          build.py (the tree's KERNAL patch through ACME onto a stock ROM; `--table` for build_firmware.sh's no-DMA table; `--patches` for the ca65 bring-up), tr_tree.sh / trtree.py (find or fetch the TR tree), tdrive_mock.py (VICE mock),
+tools/          build.py (the tree's KERNAL patch through ACME onto a stock ROM; `--patches` for the ca65 bring-up), tr_tree.sh / trtree.py (find or fetch the TR tree), tdrive_mock.py (VICE mock),
                 d64py.py (ctypes wrappers incl. register-level VIO), xref.py (reference finder over a disassembly)
 tests/          test_d64*.py, test_tdrive.py, test_rel.py, test_vio.py (the engine and drive against c1541), fw_host/run.py (the tree's glue harness with a stock KERNAL), devcfg.c,
                 test_dmatest.py + c64_sim.py (py65),
@@ -337,10 +339,9 @@ build/          generated, git-ignored (kernal images derived from the ROM, libd
 * `make test-menuprobe` — the TR menu's bus probe routine in VICE, 1541s at 8 and 10 (skipped without `acme`; also part of `make test`).
 * `make build/kernal-tr.bin STOCK=/path/to/kernal-901227-03.bin` — hardware image (mailbox `$DE0A`, window `$DF80`). `build/kernal-tr-nodma.bin`: the same without the DMA LOAD, SAVE and VERIFY requests (upstream's).
   `STOCK` defaults to VICE's bundled ROM under Homebrew. `make build/kernal-banner.bin`, `build/kernal-stock.bin` are bring-up images.
-* `tools/build_firmware.sh tr|tr-plus|tr-plus-dma [outdir] [--install-toolchain]` — release hex: fetches the TeensyROM commit in `firmware/UPSTREAM` (the `tdrive` branch;
-  `REPO`/`SHA` override) and runs TeensyROM's `npm run build:tr` / `build:tr-plus -- --tag tdrive-<REV>` (node >= 24). `tr`/`tr-plus` are built without DMA LOAD
-  (the define dropped and `td_kpatch.h` rebuilt with `-D TD_DMA_LOAD=0`, committed in the scratch tree so the build is not `-dirty`); `tr-plus-dma` keeps
-  it and is tagged `tdrive-<REV>-DMA`. It checks the hex is named for its tag (not `-dirty`). **Update `firmware/UPSTREAM`
+* `tools/build_firmware.sh tr|tr-plus [outdir] [--install-toolchain]` — release hex: fetches the TeensyROM commit in `firmware/UPSTREAM` (the `tdrive` branch;
+  `REPO`/`SHA` override) and runs TeensyROM's `npm run build:tr` / `build:tr-plus -- --tag tdrive-<REV>` (node >= 24) on the tree as it is. Since 88 there is no
+  separate DMA build: on a TR+, TDrive's DMA (its KERNAL's and the agent's) is Multi IO's setting d, Off until turned on (docs/DESIGN.md 77). It checks the hex is named for its tag (not `-dirty`). **Update `firmware/UPSTREAM`
   whenever the `tdrive` branch moves.** The plain `tr` hex has only the agent ("TDrive", `TDrive_Agent`, defined outside `Fab04_Features`; nothing of it on hardware yet):
   the KERNAL handlers (`Fab04_TDrive`) sit under `Fab04_Features`, so they are TR+ only.
 * **Firmware changes** are commits on the fork's `tdrive` branch (on top of `tdrive-base`, the upstream PR series plus `.dnp`). Until 0.9.0.82 this repository kept
@@ -359,12 +360,12 @@ The full `make test`, VICE runs included, works in a cloud session; do not skip 
 * Still say in the pull request what was not run: a VICE run is not a hardware run.
 * **GitHub Actions** (`.github/workflows/test.yml`) runs the same setup and `make test` on every push to `main`/`bleeding-edge` and every pull request,
   plus `make build/kernal-tr.bin` and `make util`. `cloud_setup.sh` uses `sudo` when not root; py65 comes from `actions/setup-python` (`python3 -I` skips the user site).
-* **Releases** (`.github/workflows/artifacts.yml`, "build artifacts"; `release.yml` until 0.9.0.64): publishing a GitHub release builds `tr`, `tr-plus` and `tr-plus-dma` with `tools/build_firmware.sh` and the test files with `tools/make_testdisk.py`, and attaches
-  `TeensyROM_<ver>-tdrive-<REV>_full.hex`, `TeensyROM+_<ver>-tdrive-<REV>_full.hex`, `TeensyROM+_<ver>-tdrive-<REV>-DMA_full.hex`, `tdtest.d64`, `tdbad.d64` and `tdplain.prg`; a release tag `v<ver>-tdrive-<REV>` (e.g. `v0.9.1-tdrive-81`) must match the built version (bump `firmware/REV` first). It never runs on a push: a manual run (Actions tab) builds them all as artifacts only, e.g. to check the patch still builds before a release.
+* **Releases** (`.github/workflows/artifacts.yml`, "build artifacts"; `release.yml` until 0.9.0.64): publishing a GitHub release builds `tr` and `tr-plus` with `tools/build_firmware.sh` and the test files with `tools/make_testdisk.py`, and attaches
+  `TeensyROM_<ver>-tdrive-<REV>_full.hex`, `TeensyROM+_<ver>-tdrive-<REV>_full.hex`, `tdtest.d64`, `tdbad.d64` and `tdplain.prg`; a release tag `v<ver>-tdrive-<REV>` (e.g. `v0.9.1-tdrive-81`) must match the built version (bump `firmware/REV` first). It never runs on a push: a manual run (Actions tab) builds them all as artifacts only, e.g. to check the patch still builds before a release.
 
 ## Gotchas
 * **Firmware version stamp:** `TRVersion` stays upstream's (`0.9.1`). `tools/build_firmware.sh` builds with upstream's special-build tag,
-  `npm run build:tr-plus -- --tag tdrive-<REV>` (`tdrive-<REV>-DMA` for the DMA build), so the C64 banner reads `TeensyROM+ v0.9.1-tdrive-81`
+  `npm run build:tr-plus -- --tag tdrive-<REV>` (a `-DMA` build too until 87), so the C64 banner reads `TeensyROM+ v0.9.1-tdrive-81`
   and the hex is `TeensyROM+_0.9.1-tdrive-81_full.hex` (since 0.9.0.81; before, `make_tr_patch.sh` wrote `<stock>.<REV>` into `TRVersion`).
   **Bump `firmware/REV` on any commit that changes firmware behavior** (a new `firmware/UPSTREAM` with a firmware change, including the tree's `Source/C64/TDrive*`). A build without `--tag` reads as stock, and one from a tree
   with uncommitted edits adds `*` and `-dirty`, so commit first. The tag must fit the 40-column banner (`tools/lib/build-tag.mjs`);
@@ -384,7 +385,7 @@ The full `make test`, VICE runs included, works in a cloud session; do not skip 
   then TDrive, TDrive+Swift, TDrive+Swift+REU, TDrive+REU, TDrive Agent (0.9.0.71): upstream's entries keep their stock indices (a stored default Special IO, `eepAdNextIOHndlr`, is an index); an upstream entry added after USB Mouse must go before ours too .
 * **Published KERNAL hash:** the README's Installing section lists the SHA-256 of `kernal-tr.bin` built from the 901227-03 ROM; `make test-hash` (part of `make test`) fails when a patch or `tools/build.py` changes the image and the "from this revision" row was not updated. Update the "last run on a real C64" row only when the owner reports a hardware run of that image.
 * **No Commodore ROM bytes in the repo.** Only patches. `build/` is ignored for that reason; keep it that way. The firmware's `td_kpatch.h` holds our segments only
-  (`tools/build.py --table` never reads a ROM); the firmware's ROM whitelist is CRC-32s. Adding a ROM to `TD_KnownKernals` means adding it to `tests/variants_vice.py` too (it checks both lists agree).
+  (generated in the tree, which never reads a ROM); the firmware's ROM whitelist is CRC-32s. Adding a ROM to `TD_KnownKernals` means adding it to `tests/variants_vice.py` too (it checks both lists agree).
 * **The mock waits by polling** (`settle()` in `tools/tdrive_mock.py`, since 0.9.0.64): after typing it serves the mailbox until the keyboard buffer is empty
   and the screen editor's cursor flag is on (`$C6`/`$CC`; `$D0`/`$0A27` on a C128: 0 only in the editor's input loop), twice 0.1 s apart. Programs that wait in
   GETIN (TDCOPY, TDSUITE's soak) never look idle: wait for their text instead. Resets go through `jump_settle()`, which blanks the screen first (a stale `READY.`
