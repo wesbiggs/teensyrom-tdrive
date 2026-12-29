@@ -1765,3 +1765,23 @@ CI's to confirm, as are `make test-tr-headers` and the py65 and VICE targets.
 
 `tests/asm/bustest.s` defaults to the mailbox at `$DE0A` (the mock still passes its own). `firmware/README.md` describes TDrive under
 Multi IO in place of the three combined handlers.
+
+## 76. The 6502 sources move to the fork's `tdrive` branch (0.9.0.87; build and test layout; not on hardware)
+
+Travis's rule for TeensyROM's repository: its tests may run 6510 code on the tree's own emulator (`tools/lib/mos6502.mjs`), not in VICE,
+and nothing that needs a Commodore ROM goes in. Section 71 moved the firmware there; this section moves the rest that fits the rule.
+
+* **On the branch now** (ACME, the menu programs' assembler): `Source/C64/TDriveKernal` (was `patches/`), `Source/C64/TDriveAgent` (was
+  `vector/`), `Source/C64/TDriveCopy` (was `util/tdcopy.s`). Each port assembles to the same bytes as the ca65 source: the tree's
+  `td_kpatch.h` and `td_agent.h`, the TDCOPY PRG, and the variants built here (no DMA LOAD; the VICE mock's mailbox at `$C800`/`$CA00`,
+  with and without DMA; the agent at `$C800` and the C128's at `$3F00`; TDCOPY with the mock's registers), checked against ca65 builds of the
+  old sources. TDCOPY then had three 40-column lines shortened. The tree's `tools/build-c64.mjs` writes the headers, so `make tr-headers`
+  and `make test-tr-headers` are gone.
+* **Tests that moved with them**: the KERNAL routines (reset hook, gate, bus scan, banner) on a synthetic image, TDrive Config, the menu's
+  probe, TDCOPY against the real drive code (a FIFO server around `tdrive.c`), the glue harness (`tests/fw_host` became
+  `Source/Teensy/tests/tdrive_glue_harness.cpp`, with images made by the tree's own reader) and the vector engine (`test_vvec.py` became
+  `tdrive-vec.test.js`). py65 is needed here only for `DMATEST`.
+* **What stays**: the overlay onto a stock KERNAL (`tools/build.py`, now assembling the tree's `tdkernal.asm` and cutting it at its
+  `P_XXXX`/`P_XXXX_end` labels, with the stock-ROM checks), the VICE runs, the patch on each whitelisted ROM, the glue compared with that
+  image (`tests/fw_host/run.py`, cards made with `c1541`), the engine against `c1541`, `DMATEST`, the release builds and the test disk.
+

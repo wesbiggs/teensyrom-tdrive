@@ -14,6 +14,12 @@ It has two halves:
   tree's portable C99 D64/D71/D81 engine (`Source/Teensy/DiskImage`), with
   channels, the command channel, directory listings, write support, `CD` into folders and images.
 
+All the sources are on that branch: the firmware, the KERNAL patch (`Source/C64/TDriveKernal`), the agent (`Source/C64/TDriveAgent`), TDrive
+Config and the TDrive Copy Utility (`Source/C64/TDriveConfig`, `Source/C64/TDriveCopy`), all in ACME, with their tests on the tree's own 6502
+emulator and host builds. This repository holds what TeensyROM's repository keeps out, because it needs VICE or Commodore ROMs: the KERNAL
+image built from your own stock ROM, the runs in VICE (with true-drive 1541s) and on each KERNAL the firmware patches, the disk engine
+checked against VICE's `c1541`, the release firmware builds, the test disk for real hardware, and the design notes and changelog.
+
 ## Status and Caveats
 
 ### Hardware Notes
@@ -43,18 +49,19 @@ The C64's ability to read the 8 KB of RAM under KERNAL ROM ($E000-$FFFF) is used
 1. Build the TR+ target from the `tdrive` branch of [wesbiggs/TeensyROM](https://github.com/wesbiggs/TeensyROM/tree/tdrive) (upstream
    TeensyROM with TDrive on top; [`firmware/UPSTREAM`](firmware/UPSTREAM) names the commit this repository's tests and releases use), or
    let `tools/build_firmware.sh tr-plus` fetch that commit and build it.
-   The branch adds `Fab04_TDrive` (enabled next to `Fab04_KernalReplace` in `Common_Defs.h`), the Special IOs
-   `IOH_TDrive` ("TDrive KERNAL"), `IOH_TDriveSwift` ("TDrive+SwiftLink"), `IOH_TDriveSwiftREU` ("TDrive+Swift+REU") and `IOH_TDriveREU` ("TDrive+REU")
-   on the TR+, and `IOH_TDriveAgent` on both boards ("TDrive Agent" on the TR+, "TDrive" on the plain TR; see [TR+ and TR compared](#tr-and-tr-compared)),
-   the library under `MinimalBoot/Common/tdrive/` (on top of the shared engine in `Source/Teensy/DiskImage`), a few lines in
-   `KERNALPreStart()` and the Kernal Replace start so these Special IOs serve their own KERNAL image, and small additions to the TR menu
-   (the bus probe before a launch, TDrive Config in Utilities) and to the remote-control commands. [firmware/README.md](firmware/README.md) describes them.
+   The branch adds `Fab04_TDrive` (enabled next to `Fab04_KernalReplace` in `Common_Defs.h`) and TDrive as a service of the Multi IO
+   Special IO: TDrive KERNAL on a TR+ with a C64, the agent otherwise (a C128 in 128 mode, the plain TR, or beside Kernal Replace; see
+   [TR+ and TR compared](#tr-and-tr-compared)). It also adds the library under `MinimalBoot/Common/tdrive/` (on top of the shared engine in
+   `Source/Teensy/DiskImage`), a few lines in `KERNALPreStart()` and the Kernal Replace start so TDrive serves its own KERNAL image, and
+   small additions to the TR menu (the bus probe before a launch, TDrive Config and the TDrive Copy Utility in Utilities) and to the
+   remote-control commands. [firmware/README.md](firmware/README.md) describes them.
 
    Build with `arduino-cli` and the Teensy core `teensy:avr@1.61.0` (library `CRC32@2.0.1`). **Do not use Teensyduino 1.62.0**: SD reads
    stall with it. The easiest way to flash is to copy the resulting `.hex` to the SD card and select it in the TR menu (flashing over USB needs
    the Teensy's program button, since the TR has no soft reboot). The build is tagged `<stock>-tdrive-<rev>`, e.g. `0.9.1-tdrive-81`: that shows in
    the C64 menu title and in the hex file name (`TeensyROM+_0.9.1-tdrive-81_full.hex`), so you can tell a TDrive build from a stock `0.9.1` one.
-2. On the C64: in Settings choose Special IO **TDrive KERNAL** (`a`/`A`); then start BASIC (`F2`) or launch a PRG.
+2. On the C64: in Settings choose Special IO **Multi IO** and turn TDrive on in its set (after flashing a new build, pick it again); then
+   start BASIC (`F2`) or launch a PRG.
 
    No KERNAL file is needed. At each launch the firmware reads the C64's own KERNAL ROM (by DMA, while the menu waits) and patches it in
    memory, if it is one the patch has been tested on: 901227-03 or -02 (C64), 251104-04 (SX-64), or the C64-mode KERNAL of a C128
@@ -302,37 +309,13 @@ and the TR+, whichever TDrive Special IO is the default. **VICE only so far** (`
 
 ## Utilities
 
-### Copying files and whole disks between drives: `TDCOPY`
-`make util` builds `build/util/tdcopy.prg` (pure machine code behind a `SYS` stub, loads at `$0801`; it is also on `tdtest.d64`).
-It copies between any two units, in either direction: real drive to SD/USB, SD/USB to a real drive, or SD to USB. Put it on the card, load it from the SD drive and `RUN` it (with the real drive and its disk on the bus, if you use one):
-```
-LOAD"TDCOPY",9 : RUN        (9 when a real drive is 8; the SD drive is 8 when there is none)
-```
-The screen takes the TeensyROM menu's colours (as TDrive Config does). A menu offers `F` (files), `D` (a whole disk) and `Q` (quit, back to BASIC with the old colours).
-Both ask for the source unit (default 8) and the destination unit (default: the SD drive, `PEEK(56848)`; type both numbers for any other combination, e.g. 8 and 9 for SD to USB) and check that both answer.
-
-**Files (`F`).** Lists the source disk (PRG, SEQ and USR files, 20 lines at a time) and asks what to copy: `A` for all, or numbers such as `1,3,5-8` (RETURN goes back to the menu). Existing files on
-the destination are skipped, or replaced if you answer `Y` to "replace existing". Copies go 2 KB at a time (read from the source, then written
-to the destination), the destination's error channel is checked after every chunk, so a full disk (72) or a failed write stops that file and
-removes the partial copy. RUN/STOP stops after the current chunk. A tdrive source or destination needs an image mounted (`CD:`). Hardware-verified: tdrive to tdrive and tdrive to a 1541 (that was the earlier BASIC version; the machine-code rewrite is checked in VICE for all directions, not yet on hardware). The byte copy itself goes through the KERNAL one byte at a time, so its speed is set by the drives.
-REL files are not shown; names with `* , : = ?` are skipped.
-
-**A whole disk (`D`): a `.d64` onto a real floppy, or a floppy into a `.d64`.** Copies all 683 sectors of a 35-track 1541 disk, one at a time, with the drives' own block commands
-(`U1` on the source, `B-P` + `U2` on the destination, through a `#` buffer channel on each), so it works between any two units and needs no firmware support beyond what the drive already does.
-Disks whose loaders or copy protection need their own drive code still need their sectors in the standard format to come out right (no GCR, no half tracks, no `.g64`).
-* A tdrive **source** asks for an image to mount first (`/GAMES/GAME.D64`, any path `CD:` takes; RETURN = the one already mounted).
-* A tdrive **destination** asks for a new image (`GAME` or `GAME.D64`, made with `N:` in the current folder or the path given; an existing file is not touched) or, on RETURN, writes over the mounted image after a `Y`.
-* A real **destination**: `F` formats the disk first with the source's disk name and ID (the sector headers then carry the right ID), `W` writes onto the disk as it is (it must be formatted), `Q` cancels.
-* The source's track 18 sector 0 must say "1541" (`A`, single-sided); anything else (a `.d71`, a `.d81`, an odd disk) asks before copying 35 tracks.
-
-While it runs, the screen is a map of the disk: one column per track (1-35), one row per sector (0-20); `+` is the sector being copied, a ball one that is done, a reversed digit a read error (the last digit
-of its number, e.g. `3` for `23,READ ERROR`). A read error is counted and the sector is written as the drive gave it (a 1541 keeps the data of a `23`), so a damaged floppy still comes over as far as it can be read; the image
-then has no error table, so a protection that checks for those errors fails. A write error, a failed transfer or RUN/STOP ends the copy and names the sector. At the end the destination gets `I` (it re-reads the new BAM).
-Through the KERNAL's serial routines a real 1541 moves about one sector a second each way, so a whole disk should take 10-15 minutes (an estimate, not measured on hardware yet; `docs/DESIGN.md` section 40 explains why VICE timings say nothing about it).
-Uses `$0801-$27FF`, tables at `$2800-$3FFF` and the buffer `$C000-$C7FF`.
+### Copying files and whole disks between drives: TDrive Copy Utility
+In the TeensyROM menu's Utilities, "TDrive Copy Utility" copies files or whole 1541 disks between any two units: a real drive and the SD
+or USB drive in either direction, or SD to USB. The fork's [docs/TDrive_Copy_Utility.md](https://github.com/wesbiggs/TeensyROM/blob/tdrive/docs/TDrive_Copy_Utility.md)
+is its guide. `make util` builds it from the tree into `build/util/tdcopy.prg` (it is also on `tdtest.d64`, as `TDCOPY`).
 
 ### TDrive Config (the list editor)
-`TDrive Config` (in the TeensyROM menu's Utilities, run with your default TDrive Special IO; also built by `make util` into `build/util/`) edits the Alt-button lists (see 'Changing the disk with the alt button' above) on the C64 and shows / changes what is mounted:
+`TDrive Config` (in the TeensyROM menu's Utilities, with Multi IO and TDrive on; also built by `make util` into `build/util/`) edits the Alt-button lists (see 'Changing the disk with the alt button' above) on the C64 and shows / changes what is mounted:
 ```
 RETURN mount the entry   B browse the card, mount any image   U unmount
 A add (browse, colour, flashes)   E edit   D delete   +/- move down/up
@@ -341,12 +324,13 @@ T switch SD / USB list   R refresh   Q back to the TeensyROM menu   (left arrow 
 The top lines show the image mounted on each drive; `*` marks the list entry that is mounted. Changes to the list are saved immediately in `tdrive-config.txt`. Details: `docs/DESIGN.md` section 23.
 
 ## Building and testing
-Needs `cc65` (`ca65`/`ld65`), VICE (`x64sc`, `c1541`), a C/C++ compiler and Python 3; ACME 0.97 for TDrive Config (`make util`, its test and the test disk) and the menu's bus probe test; and git to fetch the TeensyROM tree
-the tests read the firmware's sources from (`build/teensyrom`, at the commit in `firmware/UPSTREAM`; `make TR=/path/to/TeensyROM test` uses your
-own checkout of the `tdrive` branch instead).
+Needs ACME 0.97 (the 6502 sources), VICE (`x64sc`, `c1541`), a C/C++ compiler, Python 3 and git; `cc65` (`ca65`/`ld65`) for the test
+programs on the test disk (`tests/asm`, `TDSUITE`) and the bring-up banner. The sources come from the TeensyROM tree (`build/teensyrom`, fetched
+at the commit in `firmware/UPSTREAM`; `make TR=/path/to/TeensyROM test` uses your own checkout of the `tdrive` branch instead). The tree's own
+tests (`npm test` there) cover the 6502 code on its emulator and the firmware's glue on the host; `make test` here runs what needs VICE or ROMs.
 
 ```bash
-make test
+make test STOCK=/path/to/kernal-901227-03.bin
 ```
 
 The KERNAL image is built from your own stock ROM, so no Commodore ROM bytes are in this repository:
@@ -363,6 +347,7 @@ then `LOAD"TDSUITE",8` and `RUN`. It prints its results; please include them in 
 
 ## Further Documentation
 * [firmware/README.md](firmware/README.md): how the firmware glue and the KERNAL patches work.
+* The fork's [Source/C64/README.md](https://github.com/wesbiggs/TeensyROM/blob/tdrive/Source/C64/README.md): the C64 programs, TDrive's among them.
 * [docs/DESIGN.md](docs/DESIGN.md): the design, one section per milestone, including alternatives considered (section 19).
 * [CLAUDE.md](CLAUDE.md): project notes, status and gotchas for contributors.
 * [CONTRIBUTING.md](CONTRIBUTING.md): branches (`main` vs `bleeding-edge`), tests and project rules.

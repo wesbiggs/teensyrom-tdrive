@@ -12,7 +12,7 @@ usage: tdrive_mock.py KERNAL.bin [basic|scan|variant]
        tdrive_mock.py - agent128|agent128scan TDAGENT128.prg
   basic    the whole feature test, no physical drives (the SD drive ends up as device 8 after the start-up scan)
   scan     physical 1541s at 8 and 10: the SD and USB drives must end up at 9 and 11
-  agent    the plain-TeensyROM build (docs/DESIGN.md 52, 53) on the stock KERNAL: the agent (vector/tdagent.s) served from GeoRAM's
+  agent    the plain-TeensyROM build (docs/DESIGN.md 52, 53) on the stock KERNAL: the agent (the tree's Source/C64/TDriveAgent/tdagent.asm) served from GeoRAM's
            page at $DE00 (the stand-in for the Teensy's IO1 page), all logic in tdrive/tdrive_vec.c (VVec); SYS to its INSTALL entry
   agentscan  the same with physical 1541s at 8 and 10: chaining to the real drives, copies between a real drive and ours
   agent128 the agent on a C128 in 128 mode (docs/DESIGN.md 56): x128 with its own ROMs (BASIC 7.0), the agent in GeoRAM as above,
@@ -402,7 +402,7 @@ def main(kernal, scenario="basic", vecprg=None):
             import re; probe = [(int(p), int(t)) for p, t in re.findall(r"P= (\d+) T= (\d+)", "".join(m.screen()))]
             check("scan: probing an empty number gives ST bit 7 (DEVICE NOT PRESENT): %s" % probe, bool(probe and probe[-1][0] & 0x80))
             check("scan: probing an empty number takes %s jiffies (< 4 = 66 ms)" % [t for _, t in probe], bool(probe and probe[-1][1] < 4))
-            # --- util/tdcopy: copy from the real 1541 (8) to the SD drive (9), then the other directions ---
+            # --- TDCOPY: copy from the real 1541 (8) to the SD drive (9), then the other directions ---
             def tdcopy(sel, replace, expect, src="", dst=""):
                 m.keys('RUN\r'); service(1.5); m.keys('F'); service(0.5)                # the menu: F = files
                 m.keys(src + '\r'); service(0.5); m.keys(dst + '\r'); service(0.5)     # default units: 8 -> 9 (PEEK(56848) says the SD is 9)
@@ -457,9 +457,9 @@ def main(kernal, scenario="basic", vecprg=None):
             tdcopy("1", False, "1 COPIED, 0 SKIPPED, 0 FAILED", "8", "11")
             check("tdcopy: 1541 -> USB, RPRG byte for byte", usb_file("rprg") == real["rprg"])
 
-            # --- util/tdcopy D: whole disks, sector by sector, through the true-drive 1541 at 8 ---
+            # --- TDCOPY D: whole disks, sector by sector, through the true-drive 1541 at 8 ---
             # Every byte to or from a tdrive unit stops VICE for this mock, so a whole disk would take ~10 minutes here: the test patches
-            # TDCOPY to copy tracks 17-19 (both sides of a speed-zone change, and track 18 with the BAM); tests/test_tdcopy.py copies all 683.
+            # TDCOPY to copy tracks 17-19 (both sides of a speed-zone change, and track 18 with the BAM); the tree's tools/c64/tdcopy-run.test.mjs copies all 683.
             from make_util import label
             m.write(label(workdir / "util", "tdcopy", "tfirst"), [17, 19])
             span = slice(16 * 21 * 256, (17 * 21 + 2 * 19) * 256)
@@ -798,7 +798,7 @@ def main(kernal, scenario="basic", vecprg=None):
         shutil.rmtree(workdir, ignore_errors=True)
 
 def agent_tests(m, run, check, service, log, disk, big, workdir, vec, real):
-    """The plain-TeensyROM build on the stock KERNAL: vector/tdagent.s in GeoRAM, the logic in tdrive/tdrive_vec.c. `real` is set in
+    """The plain-TeensyROM build on the stock KERNAL: the tree's tdagent.asm in GeoRAM, the logic in tdrive/tdrive_vec.c. `real` is set in
     agentscan (true-drive 1541s at 8 and 10)."""
     res = {"ok": True}
     def chk(label, cond):

@@ -49,9 +49,9 @@ jobs:
             ~/Arduino/libraries
           key: arduino-teensy-1.61.0-crc32-2.0.1
 
-      # ca65/ld65: the builds without DMA LOAD rebuild the KERNAL table with tools/build.py -D TD_DMA_LOAD=0
-      - name: Install cc65
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq cc65
+      # ACME: the builds without DMA LOAD rebuild the KERNAL table from the tree's tdkernal.asm with tools/build.py -D TD_DMA_LOAD=0
+      - name: Install ACME
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq acme
 
       - name: Build ${{ matrix.target }}
         run: tools/build_firmware.sh ${{ matrix.target }} build/release --install-toolchain
@@ -83,13 +83,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # c1541 and petcat (Ubuntu's vice package; no ROMs needed for these), ca65/ld65 for TDSUITE's machine code and TDCOPY, acme for TDrive Config
+      # c1541 and petcat (Ubuntu's vice package; no ROMs needed for these), ca65/ld65 for TDSUITE's machine code, acme for TDCOPY and
+      # TDrive Config (the TeensyROM tree's sources, fetched by make testdisk)
       - name: Install VICE tools, cc65 and ACME
         run: sudo apt-get update -qq && sudo apt-get install -y -qq vice cc65 acme
 
       - name: Build the test disk and the card files
         run: |
-          python3 -I tools/make_testdisk.py build/testdisk
+          make testdisk
           mkdir -p build/testfiles
           cp build/testdisk/tdtest.d64 build/testdisk/tdbad.d64 build/testdisk/tdplain.prg build/testfiles/
 

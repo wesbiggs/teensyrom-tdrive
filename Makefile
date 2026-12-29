@@ -14,10 +14,15 @@ FORCE:
 tr-tree: build/tr.stamp
 
 # util/ is also a directory: without .PHONY `make util` is always "up to date"
-.PHONY: tr-tree tr-headers test-tr-headers test test-agent test-d64 test-devcfg test-fw test-tdconfig test-tdcopy test-dmatest test-reset test-gate test-banner test-busscan test-menuprobe test-variants test-hash shot testdisk util
+.PHONY: tr-tree test test-agent test-d64 test-devcfg test-fw test-dmatest test-menuprobe test-variants test-hash shot testdisk util
+
+# The 6502 sources are the tree's (ACME): the KERNAL patch in Source/C64/TDriveKernal, the agent in Source/C64/TDriveAgent, TDCOPY
+# in Source/C64/TDriveCopy. The tree's own tests cover them on its in-repo 6502; this repository runs them in VICE and on stock ROMs.
+KPATCH = build/tr.stamp $(wildcard $(TR)/Source/C64/TDriveKernal/*.asm) tools/build.py
+AGENT = $(TR)/Source/C64/TDriveAgent/tdagent.asm
 
 # Hardware image: mailbox at IO1 ($DE0A, the Multi IO layout: above the SwiftLink ACIA and MIDI at $DE00-$DE09)
-build/kernal-tr.bin: $(wildcard patches/*.s) tools/build.py
+build/kernal-tr.bin: $(KPATCH)
 	python3 -I tools/build.py $(STOCK) $@
 
 # the README publishes kernal-tr.bin's SHA-256 for the 901227-03 stock ROM (skipped with any other ROM)
@@ -25,25 +30,23 @@ test-hash: build/kernal-tr.bin README.md
 	python3 -I tools/check_kernal_hash.py $(STOCK) build/kernal-tr.bin
 
 # VICE mock image: mailbox in RAM at $C800 (VICE has no IO1 device to hook)
-build/kernal-td.bin: $(wildcard patches/*.s) tools/build.py
+build/kernal-td.bin: $(KPATCH)
 	python3 -I tools/build.py $(STOCK) $@ -D 'MBX=$$C800' -D 'WIN=$$CA00' -D 'MIO_ID=$$C838'
 
 # without the DMA LOAD request (TD_DMA_LOAD=0: window blocks only, the upstream TeensyROM build; docs/DESIGN.md 49). The VICE scan run uses it.
-build/kernal-tr-nodma.bin: $(wildcard patches/*.s) tools/build.py
+build/kernal-tr-nodma.bin: $(KPATCH)
 	python3 -I tools/build.py $(STOCK) $@ -D TD_DMA_LOAD=0
-build/kernal-td-nodma.bin: $(wildcard patches/*.s) tools/build.py
+build/kernal-td-nodma.bin: $(KPATCH)
 	python3 -I tools/build.py $(STOCK) $@ -D 'MBX=$$C800' -D 'WIN=$$CA00' -D 'MIO_ID=$$C838' -D TD_DMA_LOAD=0
 # The agent (docs/DESIGN.md 53), VICE flavour: served from GeoRAM's page at $DE0A, mailbox as above
-build/tdagent-vice.prg: vector/tdagent.s vector/agent.cfg patches/mailbox.inc
+build/tdagent-vice.prg: build/tr.stamp $(AGENT)
 	mkdir -p build
-	ca65 -I patches -D 'MBX=$$C800' -D 'WIN=$$CA00' -D 'MIO_ID=$$C838' -o build/tdagent-vice.o vector/tdagent.s
-	ld65 -C vector/agent.cfg -S 0xDE0A -o $@ build/tdagent-vice.o
+	cd $(dir $(AGENT)) && acme -f cbm -DMBX='$$C800' -DWIN='$$CA00' -o $(CURDIR)/$@ tdagent.asm
 
 # ... and for x128 in 128 mode (docs/DESIGN.md 56): the same agent bytes, the mailbox below $4000 (RAM in the system bank)
-build/tdagent128-vice.prg: vector/tdagent.s vector/agent.cfg patches/mailbox.inc
+build/tdagent128-vice.prg: build/tr.stamp $(AGENT)
 	mkdir -p build
-	ca65 -I patches -D 'MBX=$$3F00' -D 'WIN=$$3F80' -o build/tdagent128-vice.o vector/tdagent.s
-	ld65 -C vector/agent.cfg -S 0xDE0A -o $@ build/tdagent128-vice.o
+	cd $(dir $(AGENT)) && acme -f cbm -DMBX='$$3F00' -DWIN='$$3F80' -o $(CURDIR)/$@ tdagent.asm
 
 test-agent: build/tdagent-vice.prg build/tdagent128-vice.prg build/libd64.dylib   # the agent + the tree's tdrive/tdrive_vec.c in VICE: the stock C64 KERNAL (mock `agent`, `agentscan`) and a C128 in 128 mode (`agent128`, `agent128scan`; skipped without x128)
 	python3 -I tools/tdrive_mock.py $(STOCK) agent build/tdagent-vice.prg
@@ -57,57 +60,23 @@ build/libd64.dylib: build/tr.stamp $(D64SRC) $(wildcard $(TR)/Source/Teensy/Disk
 	cc -std=c99 -Wall -Wextra -Werror -fPIC -shared -o $@ $(D64SRC)
 	c++ -x c++ -std=gnu++17 -Wall -Wextra -Werror -fsyntax-only $(D64SRC)   # firmware compiles these as C++
 
-test-d64: build/libd64.dylib
+test-d64: build/libd64.dylib   # the tree's disk and drive code against c1541 (the vector engine's own test is the tree's)
 	python3 -I tests/test_d64.py
 	python3 -I tests/test_d64_write.py
 	python3 -I tests/test_d71_d81.py
 	python3 -I tests/test_tdrive.py
 	python3 -I tests/test_rel.py
 	python3 -I tests/test_vio.py
-	python3 -I tests/test_vvec.py
 
 test-devcfg: build/tr.stamp
 	cc -std=c99 -Wall -Wextra -Werror -DTD_DEV0=10 -DTD_DEV1=11 -I $(TRC)/tdrive -o build/devcfg tests/devcfg.c \
 	   $(TR)/Source/Teensy/DiskImage/d64.c $(TRC)/tdrive/tdrive.c && ./build/devcfg
 
-test-fw: build/tr.stamp
-	python3 -I tests/fw_host/run.py $(STOCK)   # with the stock ROM: the firmware's in-memory patch (the tree's td_kpatch.h) == kernal-tr.bin
-
-# The tree's generated headers against what this repository's 6502 sources build: td_kpatch.h (patches/*.s, tools/build.py --table,
-# DMA LOAD on as the tree defines Fab04_TDriveDMALoad) and td_agent.h (vector/tdagent.s, tools/build_agent.py)
-test-tr-headers: build/tr.stamp
-	mkdir -p build/tr-headers
-	python3 -I tools/build.py --table build/tr-headers/td_kpatch.h
-	python3 -I tools/build_agent.py build/tr-headers/td_agent.h
-	cmp build/tr-headers/td_kpatch.h $(TRC)/tdrive/td_kpatch.h || { echo "td_kpatch.h: the tree's is not patches/*.s; make tr-headers TR=<checkout>" >&2; exit 1; }
-	cmp build/tr-headers/td_agent.h $(TRC)/tdrive/td_agent.h || { echo "td_agent.h: the tree's is not vector/tdagent.s; make tr-headers TR=<checkout>" >&2; exit 1; }
-
-# After a change to patches/ or vector/: write both headers into the checkout named by TR, then commit them on the tdrive branch
-tr-headers: build/tr.stamp
-	python3 -I tools/build.py --table $(TRC)/tdrive/td_kpatch.h
-	python3 -I tools/build_agent.py $(TRC)/tdrive/td_agent.h
-
-test-tdconfig: build/tr.stamp   # TDrive Config.prg (the tree's Source/C64/TDriveConfig/tdconfig.asm) in py65 with its KERNAL calls answered by a drive model (skipped without py65)
-	python3 -I tests/test_tdconfig.py
-
-test-tdcopy: build/libd64.dylib   # TDCOPY (util/tdcopy.s) in py65 against the real drive code on both units: whole-disk and file copies (skipped without py65)
-	python3 -I tests/test_tdcopy.py
+test-fw: build/tr.stamp build/kernal-tr.bin
+	python3 -I tests/fw_host/run.py $(STOCK) build/kernal-tr.bin   # the tree's glue test with the stock ROM: its in-memory patch == kernal-tr.bin
 
 test-dmatest:   # DMATEST (tests/asm/dmatest.s, the TR+ DMA-write check) in py65, the host's writes played by the test (skipped without py65)
 	python3 -I tests/test_dmatest.py
-
-test-reset:   # the cold-start hook (SYS64738 back to the TR menu) in a 6502 simulator (skipped without py65)
-	python3 -I tests/test_reset_hook.py
-
-test-gate:   # the mailbox gate (no TDrive handler: no mailbox writes, the real bus at once) in a 6502 simulator (skipped without py65)
-	python3 -I tests/test_vcall_gate.py
-
-test-banner:   # the power-on banner's drive numbers in a 6502 simulator with a fake serial bus (skipped without py65)
-	python3 -I tests/test_banner.py
-
-test-busscan:   # the KERNAL's bus scan and the TR menu's probe in a 6502 simulator, a stuck DATA line included (skipped without py65 / acme)
-	python3 -I tests/test_bus_scan.py
-	python3 -I tests/test_menuprobe.py
 
 test-menuprobe: build/libd64.dylib   # the TR menu's launch-time bus probe (TDriveProbe in the tree's MainMenu.asm) in VICE, 1541s at 8 and 10 (skipped without acme)
 	python3 -I tests/menuprobe_vice.py
@@ -115,7 +84,7 @@ test-menuprobe: build/libd64.dylib   # the TR menu's launch-time bus probe (TDri
 test-variants: build/libd64.dylib   # the patch on each ROM the firmware patches in memory (TD_KnownKernals), in VICE; ROMs found next to STOCK
 	python3 -I tests/variants_vice.py $(STOCK)
 
-test: build/kernal-td.bin build/kernal-td-nodma.bin build/kernal-tr-nodma.bin build/libd64.dylib test-d64 test-devcfg test-fw test-tr-headers test-reset test-gate test-banner test-busscan test-tdconfig test-tdcopy test-dmatest test-hash test-menuprobe test-variants test-agent
+test: build/kernal-td.bin build/kernal-td-nodma.bin build/kernal-tr-nodma.bin build/libd64.dylib test-d64 test-devcfg test-fw test-dmatest test-hash test-menuprobe test-variants test-agent
 	python3 -I tools/tdrive_mock.py build/kernal-td.bin
 	python3 -I tools/tdrive_mock.py build/kernal-td-nodma.bin scan
 
@@ -136,6 +105,6 @@ build/kernal-banner.bin: build/banner-only/banner.s tools/build.py
 testdisk: build/tr.stamp
 	python3 -I tools/make_testdisk.py
 
-# TDCOPY, the file and whole-disk copy utility (machine code) between any two units (real drive, SD, USB): build/util/tdcopy.prg (copy it to the card; see the README)
+# TDCOPY (the TDrive Copy Utility in the TR menu) and TDrive Config, from the tree: build/util/ (for the test disk)
 util: build/tr.stamp
 	python3 -I tools/make_util.py

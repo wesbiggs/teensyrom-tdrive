@@ -4,7 +4,7 @@
 # upstream's, and the version reads <ver>-tdrive-<REV> on the C64 banner and in the hex name (docs/DESIGN.md 69).
 # usage: tools/build_firmware.sh tr|tr-plus|tr-plus-dma [outdir] [--install-toolchain]
 #   tr, tr-plus: without DMA LOAD (docs/DESIGN.md 49): Fab04_TDriveDMALoad taken out of the tree and the KERNAL table
-#     (td_kpatch.h) rebuilt with tools/build.py -D TD_DMA_LOAD=0 (needs ca65/ld65). TeensyROM+_<ver>-tdrive-<REV>_full.hex,
+#     (td_kpatch.h) rebuilt from the tree's ACME source with tools/build.py -D TD_DMA_LOAD=0 (needs acme). TeensyROM+_<ver>-tdrive-<REV>_full.hex,
 #     TeensyROM_<ver>-tdrive-<REV>_full.hex.
 #   tr-plus-dma: the tree as it is (DMA LOAD on), tag tdrive-<REV>-DMA (TeensyROM+_<ver>-tdrive-<REV>-DMA_full.hex).
 #   outdir defaults to build/firmware; the TeensyROM tree goes to build/teensyrom-<target> (fresh every run).
@@ -42,7 +42,7 @@ s, n = re.subn(r'^[ \t]*#define Fab04_TDriveDMALoad\b.*\n', '', s, flags=re.M)
 assert n == 1, "Fab04_TDriveDMALoad define not found"
 open(p, "w").write(s)
 PY
-  python3 -I "$HERE/tools/build.py" --table "$C/tdrive/td_kpatch.h" -D TD_DMA_LOAD=0
+  TR="$PWD" python3 -I "$HERE/tools/build.py" --table "$C/tdrive/td_kpatch.h" -D TD_DMA_LOAD=0
 fi
 # Committed so the tree is clean: the build date comes from the commit, and upstream's build marks a dirty tree's version ('*', -dirty).
 git add -A

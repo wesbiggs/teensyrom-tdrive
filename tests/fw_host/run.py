@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Compile the TeensyROM tree's IOH_TDrive.c (the tdrive branch; tools/trtree.py) against host stubs and run it; then check the
-images it wrote with c1541. It uses the tree's own td_kpatch.h, so the KERNAL check below also catches a header out of step with patches/.
+"""The TeensyROM tree's host test of TDrive's glue (Source/Teensy/tests/tdrive_glue_harness.cpp, the tree's IOH_TDrive.c and
+IOH_TDriveAgent.c; tdrive-glue.test.js runs it there with images made by the tree's own reader) on cards made with c1541, with a
+stock KERNAL: the patched image the glue builds from it (TD_KernalImage) is compared with tools/build.py's. Then the images it wrote
+are checked with c1541.
 
-usage: run.py [STOCK.bin]   with a stock KERNAL the patched image the glue builds from it (TD_KernalImage) is compared with
-                            tools/build.py's; without one (or with a ROM the glue does not know) only the other KERNAL checks run"""
+usage: run.py STOCK.bin PATCHED.bin   (PATCHED: tools/build.py's image of STOCK; with a ROM the glue does not know, or none, that
+                                      comparison is skipped and the rest runs)"""
 import pathlib, shutil, subprocess, sys, tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
@@ -12,45 +14,15 @@ from trtree import tr, COMMON
 TR = tr()
 tmp = pathlib.Path(tempfile.mkdtemp())
 try:
-    # the tree's layout: Common/IO_Handlers/IOH_TDrive*.c, Common/tdrive/ (generated headers included) and Source/Teensy/DiskImage
-    base, di = tmp / COMMON, tmp / "Source/Teensy/DiskImage"
-    (base / "IO_Handlers").mkdir(parents=True); di.mkdir(parents=True)
-    # TDrive's own handlers only: it runs as a Multi IO service (IOServices.h, IOH_MultiIO.c), which the tree's npm test covers and
-    # tests/fw_host/stub.h stands in for (the combined TDrive+SwiftLink / +REU handlers went with 0.9.0.86)
-    for src, dst in (("IOH_TDrive.c", "glue.c"), ("IOH_TDriveAgent.c", "agent.c")):
-        shutil.copy(TR / COMMON / "IO_Handlers" / src, base / "IO_Handlers" / dst)
-    shutil.copytree(TR / COMMON / "tdrive", base / "tdrive")
-    for f in (TR / "Source/Teensy/DiskImage").iterdir():
-        if f.suffix in (".c", ".h"): shutil.copy(f, di / f.name)
-    stock = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else None
-    kstock, kpatched = tmp / "kstock.bin", tmp / "kpatched.bin"
-    if stock and stock.exists():
-        shutil.copy(stock, kstock)
-        subprocess.run([sys.executable, "-I", str(ROOT / "tools/build.py"), str(stock), str(kpatched)], check=True, capture_output=True)
-    shutil.copy(ROOT / "tests/fw_host/stub.h", base / "stub.h")
-    main = (ROOT / "tests/fw_host/main.cpp").read_text().replace('#include "glue.c"', '#include "IO_Handlers/glue.c"')
-    # the glue expects tdrive_io.h's VIO_/TD_ symbols; tdrive.h/d64.h arrive through the .c includes' headers
-    (base / "main.cpp").write_text(main)
-    exe = tmp / "fwhost"
-    r = subprocess.run(["c++", "-std=gnu++17", "-Wall", "-Wextra", "-Wno-unused-parameter", "-Werror", "-I", str(base / "tdrive"),
-                        "-o", str(exe), str(base / "main.cpp")], capture_output=True, text=True)
+    stock = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else pathlib.Path("/nonexistent")
+    patched = pathlib.Path(sys.argv[2]) if len(sys.argv) > 2 else pathlib.Path("/nonexistent")
+    exe = tmp / "tdrive_glue"
+    r = subprocess.run(["c++", "-std=gnu++17", "-Wall", "-Wextra", "-Wno-unused-parameter", "-Wno-format-truncation", "-Werror",
+                        "-I", str(TR / COMMON / "tdrive"), "-o", str(exe), str(TR / "Source/Teensy/tests/tdrive_glue_harness.cpp")],
+                       capture_output=True, text=True)
     if r.returncode:
         print(r.stdout + r.stderr); sys.exit(1)
-    print("PASS firmware glue compiles as C++ (-Wall -Wextra -Werror) against host stubs")
-    for flag in ("-DTD_TRACE", "-DTD_NO_TRACE", "-DTD_ALLOC_HEAP"):
-        r = subprocess.run(["c++", "-std=gnu++17", "-Wall", "-Wextra", "-Wno-unused-parameter", "-Werror", flag, "-I", str(base / "tdrive"),
-                            "-fsyntax-only", str(base / "main.cpp")], capture_output=True, text=True)
-        if r.returncode:
-            print(r.stdout + r.stderr); sys.exit(1)
-        print("PASS glue also compiles with", flag)
-    # the plain TeensyROM: no Fab04_*, only the agent handler (tests/fw_host/plain.cpp)
-    shutil.copy(ROOT / "tests/fw_host/plain.cpp", base / "plain.cpp")
-    plain = tmp / "fwplain"
-    r = subprocess.run(["c++", "-std=gnu++17", "-Wall", "-Wextra", "-Wno-unused-parameter", "-Werror", "-DPLAIN_TR", "-I", str(base / "tdrive"),
-                        "-o", str(plain), str(base / "plain.cpp")], capture_output=True, text=True)
-    if r.returncode:
-        print(r.stdout + r.stderr); sys.exit(1)
-    print("PASS glue + agent compile for the plain TeensyROM (-DPLAIN_TR, no Fab04_*)")
+    print("PASS the tree's glue test builds")
 
     sd, usb = tmp / "sdroot", tmp / "usbroot"
     (sd / "SUB").mkdir(parents=True); usb.mkdir()
@@ -84,30 +56,12 @@ try:
     (lf / "shortnam^one.prg").write_bytes(b"\x01\x08real")
     expect = tmp / "hello.bin"; expect.write_bytes(hello)
 
-    sd2, usb2 = tmp / "sdroot_nodma", tmp / "usbroot_nodma"            # the same cards for the build without the DMA LOAD
-    shutil.copytree(sd, sd2); shutil.copytree(usb, usb2)
-
-    r = subprocess.run([str(exe), str(sd), str(usb), str(expect), str(kstock), str(kpatched)], capture_output=True, text=True)
-    print(r.stdout, end="")
-    ok = r.returncode == 0
-    r = subprocess.run([str(plain), str(sd)], capture_output=True, text=True)
-    print(r.stdout, end="")
-    ok = ok and r.returncode == 0
-
-    # without Fab04_TDriveDMALoad (the upstream build): no DMA hook, every LOAD part through the window, all other checks the same
-    exe2 = tmp / "fwhost_nodma"
-    r = subprocess.run(["c++", "-std=gnu++17", "-Wall", "-Wextra", "-Wno-unused-parameter", "-Werror", "-DTD_TEST_NO_DMA", "-I", str(base / "tdrive"),
-                        "-o", str(exe2), str(base / "main.cpp")], capture_output=True, text=True)
-    if r.returncode:
-        print(r.stdout + r.stderr); sys.exit(1)
-    r = subprocess.run([str(exe2), str(sd2), str(usb2), str(expect), str(kstock), str(kpatched)], capture_output=True, text=True)
+    r = subprocess.run([str(exe), str(sd), str(usb), str(expect), str(stock), str(patched)], capture_output=True, text=True)
     lines = r.stdout.splitlines()
-    if r.returncode and not any(ln.startswith("FAIL") for ln in lines):
-        print("  [no DMA] exit %d after: %s" % (r.returncode, lines[-1] if lines else "(no output)"))
     for ln in lines:
-        if ln.startswith("FAIL") or "DMA LOAD off" in ln: print("  [no DMA]", ln)
-    print(("PASS" if r.returncode == 0 else "FAIL"), "glue without Fab04_TDriveDMALoad: %d checks pass" % sum(1 for ln in lines if ln.startswith("PASS")))
-    ok = ok and r.returncode == 0
+        if not ln.startswith("PASS"): print(ln)
+    print(("PASS" if r.returncode == 0 else "FAIL"), "the tree's glue test on these cards: %d checks pass" % sum(1 for ln in lines if ln.startswith("PASS")))
+    ok = r.returncode == 0
 
     out = subprocess.run(["c1541", "-attach", str(sd / "GAME.D64"), "-list"], capture_output=True, text=True, encoding="latin1").stdout.lower()
     good = '"newfile"' in out

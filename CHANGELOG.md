@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.9.0.87
+
+### Changed
+- **TDCOPY is in the TeensyROM menu**, as "TDrive Copy Utility" under Utilities (with Multi IO and TDrive on). Its guide is the fork's
+  `docs/TDrive_Copy_Utility.md`. Three lines of its screens were one character too long for 40 columns and now fit.
+- **All the 6502 sources are on the fork's `tdrive` branch** (`eafc017` to `4f3cb99`): the KERNAL patch, the agent and TDCOPY were ported
+  from ca65 to ACME there, byte-identical in every build, and their tests run on TeensyROM's own 6502 emulator and host builds. This
+  repository keeps the runs that need VICE or Commodore ROMs, builds the KERNAL image, the release firmware and the test disk from that tree,
+  and needs ACME in place of `cc65` for them. `docs/DESIGN.md` section 76.
+
+Host tests and VICE; **not on hardware**. After flashing, pick the Special IO again.
+
 ## v0.9.0.86
 
 ### Changed
