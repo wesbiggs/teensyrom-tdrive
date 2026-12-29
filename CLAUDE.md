@@ -12,7 +12,7 @@ Full design and per-milestone notes: `docs/DESIGN.md` (sections in order of cons
 Firmware integration and usage: `firmware/README.md`.
 
 ## Status (read this first)
-* **0.9.1-tdrive-88: one TR+ build** (docs/DESIGN.md 77): no `-DMA` build; Multi IO's setting d ("TDrive DMA", Off by default) covers the
+* **0.9.1-tdrive-88: one TR+ build** (docs/DESIGN.md 77): no `-DMA` build; Multi IO's setting t ("TDrive DMA", key d until the page was re-lettered, Off by default) covers the
   agent as well as TDrive KERNAL. Built on the fork's `tdrive-agent-dma` branch until that is merged into `tdrive`.
 * **0.9.1-tdrive-87: the 6502 sources and their ROM-free tests live on the fork's `tdrive` branch** (docs/DESIGN.md 76). `patches/`, `vector/`,
   `util/tdcopy.s` and their py65 tests are gone; the KERNAL patch, the agent and TDCOPY are ACME there, byte-identical to the ca65 builds in
@@ -341,7 +341,7 @@ build/          generated, git-ignored (kernal images derived from the ROM, libd
   `STOCK` defaults to VICE's bundled ROM under Homebrew. `make build/kernal-banner.bin`, `build/kernal-stock.bin` are bring-up images.
 * `tools/build_firmware.sh tr|tr-plus [outdir] [--install-toolchain]` — release hex: fetches the TeensyROM commit in `firmware/UPSTREAM` (the `tdrive` branch;
   `REPO`/`SHA` override) and runs TeensyROM's `npm run build:tr` / `build:tr-plus -- --tag tdrive-<REV>` (node >= 24) on the tree as it is. Since 88 there is no
-  separate DMA build: on a TR+, TDrive's DMA (its KERNAL's and the agent's) is Multi IO's setting d, Off until turned on (docs/DESIGN.md 77). It checks the hex is named for its tag (not `-dirty`). **Update `firmware/UPSTREAM`
+  separate DMA build: on a TR+, TDrive's DMA (its KERNAL's and the agent's) is Multi IO's setting t, Off until turned on (docs/DESIGN.md 77). It checks the hex is named for its tag (not `-dirty`). **Update `firmware/UPSTREAM`
   whenever the `tdrive` branch moves.** The plain `tr` hex has only the agent ("TDrive", `TDrive_Agent`, defined outside `Fab04_Features`; nothing of it on hardware yet):
   the KERNAL handlers (`Fab04_TDrive`) sit under `Fab04_Features`, so they are TR+ only.
 * **Firmware changes** are commits on the fork's `tdrive` branch (on top of `tdrive-base`, the upstream PR series plus `.dnp`). Until 0.9.0.82 this repository kept

@@ -27,9 +27,9 @@ the ID registers `$DE19/$DE1A`, `$D6 $64`, until 0.9.0.83). `docs/DESIGN.md` sec
 ## Under Multi IO (0.9.0.86)
 TDrive is a service of the "Multi IO" Special IO, beside SwiftLink, MIDI, the REU, the USB mouse and the rest (the tree's `IOServices.h` has
 the IO map). IO1 `$DE0A-$DE11` is the KERNAL build's mailbox, `$DE0A-$DEFF` the agent's code; IO2 `$DF38-$DF3D` the descriptor, `$DF40-$DF47` the
-agent's mailbox, `$DF80-$DFFF` the window. The REU keeps `$DF00-$DF0A` and answers its registers first. Multi IO's settings page holds TDrive
-KERNAL's DMA (key `d`, `Cfg1` bit `$40`, Off by default): Off, every LOAD part, SAVE and VERIFY goes through the window; the agent always has
-its DMA hook. The combined Special IOs TDrive+SwiftLink, TDrive+REU and TDrive+Swift+REU (`IOH_TDriveSwift.c`, `IOH_TDriveREU.c`,
+agent's mailbox, `$DF80-$DFFF` the window. The REU keeps `$DF00-$DF0A` and answers its registers first. Multi IO's settings page holds TDrive's
+DMA (key `t`, "TDrive DMA", `Cfg1` bit `$40`, Off by default), for its KERNAL and the agent alike: Off, every LOAD part, SAVE and VERIFY goes
+through the window. The combined Special IOs TDrive+SwiftLink, TDrive+REU and TDrive+Swift+REU (`IOH_TDriveSwift.c`, `IOH_TDriveREU.c`,
 `IOH_TDriveSwiftREU.c`, `TDriveSwift_Remap()`; docs/DESIGN.md sections 32 and 34) went with 0.9.0.86: Multi IO runs those services together.
 `tests/fw_host` stands in for Multi IO (the tree's `npm test` tests it) and checks TDrive's part: which running set is a TDrive handler, the
 descriptor read through TDrive's IO2 handler, the DMA setting and the C128 launch's switch to the agent.
@@ -70,7 +70,7 @@ The Alt button disk switching (`SpecialBtn_TDrive`, `TD_SwitchNext`, `/tdrive-co
 * The 8 serial entry points (`LISTEN TALK SECOND TKSA CIOUT ACPTR UNLSN UNTLK`) `JMP` into stubs that ask the mailbox
   whether the transaction is for one of the virtual drives; "not mine" replays the displaced instructions into the stock routine.
 * `LOAD` (`$F4C8`) and `SAVE` (`$F605`) get block-transfer fast paths (any device is offered to the Teensy first; ~one extra mailbox round trip when the device is a real drive):
-  128-byte window blocks, or, with Multi IO's TDrive DMA (setting d) On, parts of up to 2 KB that the Teensy writes into / reads from RAM by DMA (`VIO_FLOAD_DMA`, `VIO_FSAVE_DMA`;
+  128-byte window blocks, or, with Multi IO's TDrive DMA (setting t) On, parts of up to 2 KB that the Teensy writes into / reads from RAM by DMA (`VIO_FLOAD_DMA`, `VIO_FSAVE_DMA`;
   docs/DESIGN.md 49, 51). `VERIFY` is compared by the Teensy (`VIO_FVERIFY_OPEN`) when the firmware can read RAM by DMA and the whole file lies in
   `$0200-$CFFF`, else it takes the stock path through the hooked serial routines.
 * The first LISTEN / TALK / LOAD / SAVE of a run may be answered with the token `$3C`: `vcall` then runs the bus scan (`bus_scan`, ~100 bytes) and repeats the command.

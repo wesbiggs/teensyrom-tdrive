@@ -6,7 +6,7 @@ Versions are named as the firmware build tags them, `v<TeensyROM version>-tdrive
 ## v0.9.1-tdrive-88
 
 ### Changed
-- **One TR+ firmware.** The separate `-DMA` build is gone: TDrive's DMA is Multi IO's setting `d`, now named **TDrive DMA**, Off until
+- **One TR+ firmware.** The separate `-DMA` build is gone: TDrive's DMA is Multi IO's setting `t` (it was `d`; the page's keys are now `a` Special IO, `b`-`i` the services, `q`-`v` the rows below), now named **TDrive DMA**, Off until
   turned on, and it covers the agent too (a C128 in 128 mode, or TDrive beside Kernal Replace), which used DMA whenever the firmware had it.
   Off, every LOAD part, SAVE and VERIFY goes through the 128-byte window, as the non-DMA build did. A release carries
   `TeensyROM+_0.9.1-tdrive-88_full.hex` and `TeensyROM_0.9.1-tdrive-88_full.hex`. `docs/DESIGN.md` section 77.

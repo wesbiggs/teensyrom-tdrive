@@ -1787,7 +1787,7 @@ and nothing that needs a Commodore ROM goes in. Section 71 moved the firmware th
 
 ## 77. One TR+ build: TDrive's DMA is a setting for the agent too (0.9.1-tdrive-88; host tests; not on hardware)
 
-Since 0.9.0.86 Multi IO's key `d` turned TDrive KERNAL's DMA on or off at run time, so the `tr-plus` build without `Fab04_TDriveDMALoad`
+Since 0.9.0.86 Multi IO's key `d` (key `t` since the page was re-lettered, 88) turned TDrive KERNAL's DMA on or off at run time, so the `tr-plus` build without `Fab04_TDriveDMALoad`
 (and with the `TD_DMA_LOAD=0` KERNAL table) only differed from `tr-plus-dma` in one way: the agent, which used DMA whenever it was compiled
 in. The fork's `tdrive` branch now gives the agent the DMA hook only when the setting is On too (`TDrive_PreStart`, `IOH_TDrive.c`), and the
 row reads "TDrive DMA". `tools/build_firmware.sh` builds the tree as it is for `tr` and `tr-plus`; `tr-plus-dma`, the `-DMA` tag and

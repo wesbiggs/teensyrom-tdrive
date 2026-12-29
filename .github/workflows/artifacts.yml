@@ -2,7 +2,7 @@
 # Firmware: two hex files with tools/build_firmware.sh (the commit of the fork's tdrive branch in firmware/UPSTREAM,
 # TeensyROM's own build script):
 #   tr           TeensyROM_<ver>-tdrive-<REV>_full.hex        plain TR
-#   tr-plus      TeensyROM+_<ver>-tdrive-<REV>_full.hex       TR+; TDrive's DMA is Multi IO's setting d (docs/DESIGN.md 77)
+#   tr-plus      TeensyROM+_<ver>-tdrive-<REV>_full.hex       TR+; TDrive's DMA is Multi IO's setting t (docs/DESIGN.md 77)
 # <ver> is upstream's TRVersion; -tdrive-<REV> is upstream's special-build --tag (firmware/REV), also on the C64 banner (docs/DESIGN.md 69).
 # The plain TR hex has TDrive as the agent only, without DMA (TDrive KERNAL and the DMA need the TR+).
 # Test files (tools/make_testdisk.py, tests/basic/README.md), to copy to the root of the SD card or USB stick:

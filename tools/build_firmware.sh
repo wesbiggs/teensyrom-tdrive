@@ -4,7 +4,7 @@
 # upstream's, and the version reads <ver>-tdrive-<REV> on the C64 banner and in the hex name (docs/DESIGN.md 69).
 # usage: tools/build_firmware.sh tr|tr-plus [outdir] [--install-toolchain]
 #   The tree as it is: TeensyROM+_<ver>-tdrive-<REV>_full.hex, TeensyROM_<ver>-tdrive-<REV>_full.hex. On a TR+, TDrive's DMA (its KERNAL's
-#     and the agent's) is Multi IO's setting d, Off until turned on; the plain TR has none (docs/DESIGN.md 77).
+#     and the agent's) is Multi IO's setting t, Off until turned on; the plain TR has none (docs/DESIGN.md 77).
 #   outdir defaults to build/firmware; the TeensyROM tree goes to build/teensyrom-<target> (fresh every run).
 #   --install-toolchain: arduino-cli (TeensyROM's installer), teensy:avr@1.61.0 and CRC32@2.0.1 (CI; skip it on a machine already set up).
 # Needs git, node >= 24 (the TeensyROM build scripts) and, without --install-toolchain, arduino-cli with that core and library.
