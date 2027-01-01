@@ -13,7 +13,7 @@ Firmware integration and usage: `firmware/README.md`.
 
 ## Status (read this first)
 * **0.9.1-tdrive-88: one TR+ build** (docs/DESIGN.md 77): no `-DMA` build; Multi IO's setting t ("TDrive DMA", key d until the page was re-lettered, Off by default) covers the
-  agent as well as TDrive KERNAL. Built on the fork's `tdrive-agent-dma` branch until that is merged into `tdrive`.
+  agent as well as TDrive KERNAL. Built on the fork's `tdrive` at `938941c`.
 * **0.9.1-tdrive-87: the 6502 sources and their ROM-free tests live on the fork's `tdrive` branch** (docs/DESIGN.md 76). `patches/`, `vector/`,
   `util/tdcopy.s` and their py65 tests are gone; the KERNAL patch, the agent and TDCOPY are ACME there, byte-identical to the ca65 builds in
   every variant this repository uses. TDCOPY is "TDrive Copy Utility" in the TR menu's Utilities. What stays here needs VICE or ROMs.
